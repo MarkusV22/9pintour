@@ -29,5 +29,8 @@
     // Newsletter/Bestätigungs-Mails erst einschalten, wenn alles läuft (Konto-Mails gehen immer)
     "EMAILS_ENABLED": "false"
   },
+  // Social-Media-Agent: Cloudflare-Browser zeichnet die Beitragsbilder (/social-render.html), Zeitplan alle 10 Minuten
+  "browser": { "binding": "BROWSER" },
+  "triggers": { "crons": ["4-59/10 * * * *"] },
   "observability": { "enabled": true }
 }

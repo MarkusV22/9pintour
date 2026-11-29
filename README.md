@@ -58,6 +58,7 @@ Zusätzlich:
 | `POST /api/tournaments/:id/finish`, `/reopen` | Veranstalter, Turnier-Admin, Admin |
 | `/api/auth/*`, `/api/me` | Login, Registrierung, Passwort, Google |
 | `GET /api/admin/data-check`, `POST /api/admin/tournaments/:id/rewertung` | Datenprüfung (Turnier-Admin) / Neuwertung (Admin) |
+| `/api/admin/social/*`, `/api/social/media/:id.jpg` | Social-Media-Agent (Admin) / Beitragsbilder (öffentlich) – siehe `docs/social-media.md` |
 
 ## Veröffentlichen
 

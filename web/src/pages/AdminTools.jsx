@@ -1,17 +1,18 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
-import { isTurnierAdmin } from '@/lib/roles';
+import { isTurnierAdmin, isAdmin } from '@/lib/roles';
 import { useFutureSeriesSetting } from '@/lib/useFutureSeriesSetting';
 import { Switch } from '@/components/ui/switch';
 import { Sparkles } from 'lucide-react';
 import NewPlayersBanner from '@/components/NewPlayersBanner';
 import {
   Users, Settings, ClipboardList, BarChart2, FileImage, Mail,
-  CreditCard, GitMerge, Shield, Trash2, FileText, CalendarDays, History, Megaphone, SearchCheck
+  CreditCard, GitMerge, Shield, Trash2, FileText, CalendarDays, History, Megaphone, SearchCheck, Share2
 } from 'lucide-react';
 
 const tools = [
   { to: '/umzugs-mail', icon: Mail, label: 'Umzugs-Mail', desc: 'Passwort-Links an alle Nutzer nach dem Umzug' },
+  { to: '/social-media', icon: Share2, label: 'Social Media', desc: 'Agent: neue, laufende & beendete Turniere auf Facebook, Instagram, Discord', adminOnly: true },
   { to: '/datenpruefung', icon: SearchCheck, label: 'Datenprüfung', desc: 'Doppelte Wertungen, Duplikate, Abweichungen bei Neuberechnung' },
   { to: '/players', icon: Users, label: 'Spieler', desc: 'Spielerprofile verwalten, CSV-Import, Zuordnungen' },
   { to: '/seasons', icon: CalendarDays, label: 'Saison-Verwaltung', desc: 'Saisons anlegen und aktivieren' },
@@ -78,7 +79,7 @@ export default function AdminTools() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {tools.map(({ to, icon: Icon, label, desc }) => (
+        {tools.filter((t) => !t.adminOnly || isAdmin(user)).map(({ to, icon: Icon, label, desc }) => (
           <Link
             key={to}
             to={to}

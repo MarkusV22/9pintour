@@ -12,6 +12,9 @@ import files from "./routes/files";
 import dataCheck from "./routes/dataCheck";
 import setup from "./routes/setup";
 import media from "./routes/media";
+import social from "./routes/social";
+import { runSocialStep } from "./services/social";
+import type { Env } from "./env";
 
 export type { Env } from "./env";
 
@@ -33,6 +36,7 @@ app.route("/", functions);
 app.route("/", files);
 app.route("/", dataCheck);
 app.route("/", media);
+app.route("/", social);
 app.route("/", entities);
 
 app.get("/health", (c) => c.json({ ok: true }));
@@ -44,4 +48,9 @@ app.onError((err, c) => {
   return c.json({ error: "Da ist etwas schiefgelaufen. Bitte versuch es nochmal." }, 500);
 });
 
-export default app;
+/** Zeitplan (wrangler.jsonc → triggers.crons): Social-Media-Agent, eine Aktion je Lauf */
+const scheduled: ExportedHandlerScheduledHandler<Env> = async (_event, env, ctx) => {
+  ctx.waitUntil(runSocialStep(env).then((r) => { if (r.action !== "nothing" && r.action !== "disabled") console.log("social", r); }).catch((e) => console.error("social", e)));
+};
+
+export default Object.assign(app, { scheduled });

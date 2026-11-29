@@ -1,6 +1,6 @@
 # Testet jede Änderung; veröffentlicht auf Cloudflare erst, wenn die Repository-Variable DEPLOY_ENABLED=true gesetzt ist.
 # Für die Veröffentlichung benötigte Repository-Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, PASSWORD_PEPPER
-# Optional: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, RESEND_API_KEY, MAIL_FROM, IMPORT_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+# Optional: META_PAGE_TOKEN, DISCORD_WEBHOOK_URL (Social-Media-Agent, docs/social-media.md), GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, RESEND_API_KEY, MAIL_FROM, IMPORT_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
 # Optionale Repository-Variable: APP_URL (z. B. https://9pintour.at nach der Umstellung)
 name: Testen & Veröffentlichen
 
@@ -81,6 +81,8 @@ jobs:
           IMPORT_KEY: ${{ secrets.IMPORT_KEY }}
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           node scripts/ci-secrets.mjs "$RUNNER_TEMP/secrets.json"
           npx wrangler secret bulk "$RUNNER_TEMP/secrets.json"

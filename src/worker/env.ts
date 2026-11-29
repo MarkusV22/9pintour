@@ -3,6 +3,7 @@ import type { Context } from "hono";
 export interface Env {
   DB: D1Database;
   MEDIA?: R2Bucket;                  // Turnierlogos, Spielerfotos, PDF-Logos
+  BROWSER?: Fetcher;                 // Cloudflare Browser Rendering (Social-Media-Agent zeichnet die Bilder)
   APP_URL: string;
   EMAILS_ENABLED: string;            // Newsletter/Bestätigungs-Mails (vorerst "false"); Konto-Mails immer
   PASSWORD_ITERATIONS?: string;      // PBKDF2-Runden; Gratis-Plan: 30000, bezahlt: 100000
@@ -15,6 +16,9 @@ export interface Env {
   IMPORT_KEY?: string;               // nur für den einmaligen Datenimport (/einrichtung), danach löschen
   STRIPE_SECRET_KEY?: string;        // vorbereitet, Online-Zahlung standardmäßig aus
   STRIPE_WEBHOOK_SECRET?: string;
+  META_PAGE_TOKEN?: string;          // Social-Media-Agent: Seiten-Token Facebook/Instagram (gleiche Seite wie 9pinfantasy)
+  META_GRAPH_VERSION?: string;
+  DISCORD_WEBHOOK_URL?: string;      // Social-Media-Agent: Discord-Kanal
 }
 
 export type Role = "user" | "turnier_admin" | "admin";
