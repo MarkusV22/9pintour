@@ -10,9 +10,10 @@ import { tierLabel } from "../../rules/points";
 import { generateResultRecords, startplanIds } from "../../rules/results";
 import { finishedInSeason, standardRanking } from "../../rules/ranking";
 import { isEmptyScore, isNoShow, isWalkover } from "../../rules/scoreNotes";
+import { computeSlotStats } from "../../rules/slots";
 import {
   AUTO_KINDS, KIND_LABEL, SOCIAL_KINDS, captionFor, duePosts, refKey, teamFormat, titleFor, tournamentDays,
-  type Group, type LivePayload, type NewPayload, type Brand, type PlanTournament, type ResultsPayload, type SocialKind, type StandingsPayload, type TournamentRef,
+  type Group, type LivePayload, type NewPayload, type Brand, type PlanTournament, type ReminderPayload, type ResultsPayload, type Slots, type SocialKind, type StandingsPayload, type TournamentRef,
 } from "../../rules/social";
 import { activeSeason, loadPlans, loadPlayers, loadResults, loadScores, loadTournaments } from "./data";
 import { metaAccount, publishFacebook, publishInstagram, MetaError } from "./meta";
@@ -65,6 +66,7 @@ interface TRow {
   id: string; name: string; date: string | null; end_date: string | null; location: string | null; status: string; tier: string | null; series_type: string;
   category: string | null; team_size: number | null; lane_count: number | null; logo_url: string | null; livestream_url: string | null; day_configs: string | null;
   description: string | null; mode: string; registration_type: string; venues: string | null; season_id: string | null; created_at: string; updated_at: string;
+  slot_duration: number | null;
 }
 async function loadTournament(db: DB, id: string): Promise<TRow> {
   const t = await db.prepare("SELECT * FROM tournaments WHERE id = ? AND deleted_at IS NULL").bind(id).first<TRow>();
@@ -141,10 +143,29 @@ function buildGroups(
     .sort((a, b) => groupOrder(a.name) - groupOrder(b.name) || a.name.localeCompare(b.name));
 }
 
-async function newPayload(env: Env, t: TRow): Promise<NewPayload> {
+/** freie Startplätze wie in der Turnierliste der App */
+async function slotsOf(env: Env, t: TRow, now: Date): Promise<Slots | null> {
+  const { results } = await env.DB.prepare("SELECT day, start_time, lane, venue, player_id, team_id, is_placeholder FROM schedules WHERE tournament_id = ?").bind(t.id)
+    .all<{ day: string | null; start_time: string | null; lane: number | null; venue: string | null; player_id: string | null; team_id: string | null; is_placeholder: number }>();
+  const s = computeSlotStats(t, results, toViennaWall(now));
+  return s && s.total ? { total: s.total, free: s.free } : null;
+}
+
+async function newPayload(env: Env, t: TRow, now: Date): Promise<NewPayload> {
   return {
     t: ref(env, t, await brandFor(env, t)), format: teamFormat(t.team_size, t.category), registration: t.registration_type === "offen" ? "offen" : "einladung",
-    lanes: t.lane_count, description: short(t.description?.replace(/\s+/g, " ").trim() ?? null, 220),
+    lanes: t.lane_count, description: short(t.description?.replace(/\s+/g, " ").trim() ?? null, 220), slots: await slotsOf(env, t, now),
+  };
+}
+
+async function reminderPayload(env: Env, t: TRow, now: Date): Promise<ReminderPayload> {
+  const r = ref(env, t, await brandFor(env, t));
+  const today = toViennaWall(now).slice(0, 10);
+  const first = r.days[0] ?? today;
+  const days_left = Math.max(1, Math.round((Date.parse(`${first}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400_000));
+  return {
+    t: r, format: teamFormat(t.team_size, t.category), registration: t.registration_type === "offen" ? "offen" : "einladung",
+    days_left, slots: await slotsOf(env, t, now),
   };
 }
 
@@ -209,7 +230,8 @@ export async function buildPayload(env: Env, kind: SocialKind, tournamentId: str
   const t = await loadTournament(env.DB, tournamentId);
   const today = toViennaWall(o.now ?? new Date()).slice(0, 10);
   switch (kind) {
-    case "new": return newPayload(env, t);
+    case "new": return newPayload(env, t, o.now ?? new Date());
+    case "reminder": return reminderPayload(env, t, o.now ?? new Date());
     case "live": return livePayload(env, t, today);
     case "standings": return standingsPayload(env, t, o.day ?? today);
     case "results": return resultsPayload(env, t);

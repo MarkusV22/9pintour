@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
-import { duePosts, tournamentDays, fmtDays, captionResults, captionNew, type PlanTournament } from "../src/rules/social";
+import { duePosts, tournamentDays, fmtDays, captionResults, captionNew, captionReminder, slotsLine, type PlanTournament } from "../src/rules/social";
+import { computeSlotStats } from "../src/rules/slots";
 
 // Cloudflare-Browser nachgebaut: „zeichnet“ zwei Bilder und lädt sie über die Zeichen-Schnittstelle hoch
 const render = vi.hoisted(() => ({ mode: "ok" as "ok" | "fail", urls: [] as string[], env: null as any, app: null as any }));
@@ -24,7 +25,7 @@ const { createD1 } = await import("./d1shim");
 const { runSocialStep } = await import("../src/worker/services/social");
 
 const base: PlanTournament = { id: "t", series: "standard", mode: "normal", status: "geplant", created_wall: "2026-11-20T10:00:00", updated_wall: "2026-11-20T10:00:00", days: ["2026-12-05", "2026-12-06"], score_days: [], has_results: false };
-const opts = { since: "2026-11-01T00:00:00", kinds: ["new", "live", "standings", "results"], future: true };
+const opts = { since: "2026-11-01T00:00:00", kinds: ["new", "reminder", "live", "standings", "results"], future: true };
 
 describe("Zeitplan", () => {
   it("neues Turnier: 30 Min. nach Anlage, nicht vor dem Einschalten, nicht nachts", () => {
@@ -51,6 +52,32 @@ describe("Zeitplan", () => {
     expect(duePosts("2026-12-06T18:16:00", [{ ...t, mode: "final" }], opts)).toEqual([]);
   });
 
+  it("Erinnerung: 14 bis 7 Tage vorher ab 10:00, nicht direkt nach dem Anlegen, nicht wenn schon laufend", () => {
+    const t = { ...base, created_wall: "2026-10-01T10:00:00" }; // Start 05.12.
+    expect(duePosts("2026-11-20T09:00:00", [t], opts)).toEqual([]);
+    expect(duePosts("2026-11-21T10:05:00", [t], opts).map((d) => d.ref_key)).toEqual(["reminder:t"]);
+    expect(duePosts("2026-11-28T10:05:00", [t], opts).map((d) => d.kind)).toEqual(["reminder"]);
+    expect(duePosts("2026-11-29T10:05:00", [t], opts)).toEqual([]); // nur noch 6 Tage
+    expect(duePosts("2026-11-25T10:05:00", [{ ...t, created_wall: "2026-11-24T10:00:00" }], opts).map((d) => d.kind)).toEqual(["new"]);
+    expect(duePosts("2026-11-25T10:05:00", [{ ...t, status: "laufend" }], opts)).toEqual([]);
+    // vor dem Einschalten angelegt → trotzdem Erinnerung (läuft ja noch)
+    expect(duePosts("2026-11-25T10:05:00", [t], { ...opts, since: "2026-11-25T00:00:00" }).map((d) => d.kind)).toEqual(["reminder"]);
+  });
+
+  it("Startplätze wie in der App: Tage × Zeiten × Bahnen, belegt und Vergangenes abgezogen", () => {
+    const t = { id: "t", mode: "normal", date: "2026-12-05", location: null, lane_count: 4, slot_duration: 60, venues: null,
+      day_configs: JSON.stringify([{ name: "Tag 1", date: "2026-12-05", startHour: 9, startMinute: 0, endHour: 12, endMinute: 0 }]) };
+    const sched = [
+      { day: "Tag 1", start_time: "09:00", lane: 1, venue: null, player_id: "p1", team_id: null, is_placeholder: 0 },
+      { day: "Tag 1", start_time: "10:00", lane: 2, venue: "0", player_id: null, team_id: null, is_placeholder: 1 },
+      { day: "Tag 1", start_time: "11:00", lane: 3, venue: null, player_id: null, team_id: null, is_placeholder: 0 }, // leer → frei
+    ];
+    expect(computeSlotStats(t, sched, "2026-11-29T12:00:00")).toEqual({ total: 12, occupied: 2, free: 10 });
+    // am Spieltag um 10:30: 09:00-Slots sind vorbei (Start + 60 Min.), 3 davon frei → nicht mehr buchbar
+    expect(computeSlotStats(t, sched, "2026-12-05T10:30:00")).toEqual({ total: 12, occupied: 2, free: 7 });
+    expect(computeSlotStats({ ...t, mode: "final" }, sched, "2026-11-29T12:00:00")).toBeNull();
+  });
+
   it("Future lässt sich abschalten, einzelne Arten auch", () => {
     const f = { ...base, series: "future" as const };
     expect(duePosts("2026-11-20T10:31:00", [f], { ...opts, future: false })).toEqual([]);
@@ -72,6 +99,11 @@ describe("Zeitplan", () => {
     expect(n).toContain("#9PinFuture");
     const r = captionResults({ t, participants: 12, ranking: null, groups: [{ name: "U-15 Damen", rows: [{ rank: 1, name: "Anna A", club: "KSV", value: "412 Kegel" }] }] });
     expect(r).toContain("🥇 Anna A (KSV) – 412 Kegel");
+    expect(captionNew({ t, format: "Einzelwertung", registration: "offen", lanes: 4, description: null, slots: { total: 48, free: 17 } })).toContain("Noch 17 von 48 Startplätzen frei – jetzt anmelden!");
+    const m = captionReminder({ t, format: "Einzelwertung", registration: "offen", days_left: 10, slots: { total: 48, free: 0 } });
+    expect(m).toContain("In 10 Tagen geht's los: Wintercup!");
+    expect(m).toContain("Alle Startplätze sind vergeben");
+    expect(slotsLine("einladung", { total: 10, free: 5 })).toContain("auf Einladung");
   });
 });
 
@@ -166,6 +198,6 @@ describe("Agent vollautomatisch", () => {
     expect(c.status).toBe(201);
     const post = one<{ caption: string; auto: number }>("SELECT caption, auto FROM social_posts WHERE ref_key = 'new:t1'");
     expect(post.auto).toBe(0);
-    expect(post.caption).toContain("Anmeldung ist offen");
+    expect(post.caption).toMatch(/Startpl|Anmeldung/);
   });
 });

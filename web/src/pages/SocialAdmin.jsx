@@ -14,9 +14,10 @@ import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/use-toast';
 import { renderSocialImages, shareOrDownload } from '@/lib/socialImages';
 
-const KINDS = { new: 'Neues Turnier', live: 'Turnierstart', standings: 'Zwischenstand', results: 'Endergebnis', service: 'Service' };
+const KINDS = { new: 'Neues Turnier', reminder: 'Erinnerung', live: 'Turnierstart', standings: 'Zwischenstand', results: 'Endergebnis', service: 'Service' };
 const KIND_HINT = {
-  new: '30 Min. nach dem Anlegen eines Turniers',
+  new: '30 Min. nach dem Anlegen eines Turniers, mit freien Startplätzen',
+  reminder: '1–2 Wochen vor Turnierstart: Countdown + freie Startplätze, Aufruf zur Anmeldung',
   live: 'am ersten Spieltag ab 8:00 Uhr',
   standings: 'nach jedem Spieltag (außer dem letzten) ab 21:30 Uhr',
   results: '15 Min. nach „Turnier abschließen“, mit Tour-Rangliste',
@@ -110,7 +111,7 @@ function NewPost({ tournaments, refresh }) {
   const [tid, setTid] = useState('');
   const [day, setDay] = useState('');
   const [busy, setBusy] = useState(false);
-  const list = useMemo(() => tournaments.filter((t) => kind !== 'results' || t.status === 'abgeschlossen'), [tournaments, kind]);
+  const list = useMemo(() => tournaments.filter((t) => (kind === 'results' ? t.status === 'abgeschlossen' : kind === 'reminder' || kind === 'new' ? t.status === 'geplant' : true)), [tournaments, kind]);
   useEffect(() => { if (!list.some((t) => t.id === tid)) setTid(list[0]?.id ?? ''); }, [list, tid]);
   const create = async () => {
     setBusy(true);

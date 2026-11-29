@@ -1,11 +1,11 @@
 // Social-Media-Agent der 9-Pin Tour: wann welcher Beitrag fällig ist und wie sein Text lautet (reine Funktionen, testbar).
 // Alle Zeiten als Wiener Wanduhr 'YYYY-MM-DDTHH:MM:SS' (siehe rules/time.ts).
 
-export type SocialKind = "new" | "live" | "standings" | "results" | "service";
-export const AUTO_KINDS: Exclude<SocialKind, "service">[] = ["new", "live", "standings", "results"];
+export type SocialKind = "new" | "reminder" | "live" | "standings" | "results" | "service";
+export const AUTO_KINDS: Exclude<SocialKind, "service">[] = ["new", "reminder", "live", "standings", "results"];
 export const SOCIAL_KINDS: SocialKind[] = [...AUTO_KINDS, "service"];
 export const KIND_LABEL: Record<SocialKind, string> = {
-  new: "Neues Turnier", live: "Turnierstart", standings: "Zwischenstand", results: "Endergebnis", service: "Service",
+  new: "Neues Turnier", reminder: "Erinnerung", live: "Turnierstart", standings: "Zwischenstand", results: "Endergebnis", service: "Service",
 };
 
 // ------------------------------------------------------------------ Zeitplan
@@ -39,6 +39,8 @@ export const isQuietTime = (wall: string) => wall.slice(11, 16) >= "23:00" || wa
 /**
  * Welche Beiträge sind jetzt fällig? (in Reihenfolge: Ergebnisse, Zwischenstände, Start, Neu)
  * - new:       Turnier angelegt nach dem Einschalten (since), frühestens 30 Min. nach Anlage (Logo/Text nachtragen), noch nicht vorbei
+ * - reminder:  1–2 Wochen vor dem ersten Spieltag (ab 14 Tage vorher, 10:00), mit freien Startplätzen – nicht, wenn das Turnier
+ *              erst vor weniger als 2 Tagen angelegt wurde (dann war gerade „Neues Turnier“)
  * - live:      am ersten Spieltag ab 08:00 (oder sobald „laufend“ gesetzt ist, wenn der erste Tag erreicht ist)
  * - standings: nach jedem Spieltag außer dem letzten, ab 21:30 bis zum nächsten Mittag – nur wenn an dem Tag Ergebnisse eingetragen wurden
  * - results:   15 Min. nach dem Abschluss (Platzierungen vergeben), höchstens 7 Tage nach dem letzten Spieltag
@@ -70,12 +72,16 @@ export function duePosts(nowWall: string, list: PlanTournament[], o: PlanOptions
       && (nowWall >= `${first}T08:00:00` || t.status === "laufend")) {
       out.push({ kind: "live", tournament_id: t.id, ref_key: refKey("live", t.id) });
     }
+    if (on("reminder") && first && t.status === "geplant" && today >= addDays(first, -14) && today <= addDays(first, -7)
+      && nowWall.slice(11, 16) >= "10:00" && addMinutes(t.created_wall, 2 * 1440) <= nowWall) {
+      out.push({ kind: "reminder", tournament_id: t.id, ref_key: refKey("reminder", t.id) });
+    }
     if (on("new") && t.created_wall >= o.since && addMinutes(t.created_wall, 30) <= nowWall && (!last || today <= last)
       && !(first && today >= first)) { // läuft schon → dann kommt gleich der Start-Beitrag
       out.push({ kind: "new", tournament_id: t.id, ref_key: refKey("new", t.id) });
     }
   }
-  const order = { results: 0, standings: 1, live: 2, new: 3 };
+  const order = { results: 0, standings: 1, live: 2, reminder: 3, new: 4 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
@@ -100,7 +106,10 @@ export interface TournamentRef {
 }
 export interface Row { rank: number; name: string; club: string | null; value: string; extra?: string | null }
 export interface Group { name: string; rows: Row[]; total?: number }
-export interface NewPayload { t: TournamentRef; format: string; registration: "offen" | "einladung"; lanes: number | null; description: string | null }
+/** Startplätze: gesamt und noch frei (null = nicht berechenbar, z. B. Finalturnier) */
+export interface Slots { total: number; free: number }
+export interface NewPayload { t: TournamentRef; format: string; registration: "offen" | "einladung"; lanes: number | null; description: string | null; slots?: Slots | null }
+export interface ReminderPayload { t: TournamentRef; format: string; registration: "offen" | "einladung"; days_left: number; slots: Slots | null }
 export interface LivePayload { t: TournamentRef; day: string; first_start: string | null; teams: number; starters: number; livestream: string | null; venues: string[] }
 export interface StandingsPayload { t: TournamentRef; day: string; day_no: number; groups: Group[] }
 export interface ResultsPayload { t: TournamentRef; groups: Group[]; participants: number; ranking: { season: string; groups: Group[] } | null }
@@ -132,6 +141,14 @@ export const teamFormat = (teamSize: number | null, category: string | null) => 
 const MEDAL = ["🥇", "🥈", "🥉"];
 const rowLine = (r: Row) => `${MEDAL[r.rank - 1] ?? `${r.rank}.`} ${r.name}${r.club ? ` (${r.club})` : ""} – ${r.value}`;
 
+/** Zeile zu den Startplätzen bzw. zur Anmeldung */
+export function slotsLine(registration: string, slots: Slots | null | undefined): string {
+  if (registration !== "offen") return "✉️ Teilnahme auf Einladung des Veranstalters.";
+  if (!slots || !slots.total) return "✍️ Anmeldung ist offen – jetzt Startplatz sichern!";
+  if (slots.free <= 0) return "✅ Alle Startplätze sind vergeben – danke für die vielen Anmeldungen!";
+  return `🎟️ Noch ${slots.free} von ${slots.total} Startplätzen frei – jetzt anmelden!`;
+}
+
 export function captionNew(p: NewPayload): string {
   const t = p.t;
   const lines = [
@@ -140,8 +157,20 @@ export function captionNew(p: NewPayload): string {
   ];
   if (t.location) lines.push(`📍 ${t.location}`);
   lines.push(`👥 ${p.format}`);
-  lines.push("", p.registration === "offen" ? "✍️ Anmeldung ist offen – jetzt Startplatz sichern!" : "✉️ Teilnahme auf Einladung des Veranstalters.");
+  lines.push("", slotsLine(p.registration, p.slots));
   lines.push(`Alle Infos & Startplan 👉 ${t.link}`, "", tags(t));
+  return lines.join("\n");
+}
+
+export function captionReminder(p: ReminderPayload): string {
+  const t = p.t;
+  const lines = [
+    `⏰ ${p.days_left === 1 ? "Morgen" : `In ${p.days_left} Tagen`} geht's los: ${t.name}!`, "",
+    `🏷️ ${t.tier}`, `📅 ${fmtDays(t.days)}`,
+  ];
+  if (t.location) lines.push(`📍 ${t.location}`);
+  lines.push(`👥 ${p.format}`, "", slotsLine(p.registration, p.slots));
+  lines.push(`${p.registration === "offen" ? "Anmeldung" : "Infos"} & Startplan 👉 ${t.link}`, "", tags(t));
   return lines.join("\n");
 }
 
@@ -190,6 +219,7 @@ export function captionResults(p: ResultsPayload): string {
 export function captionFor(kind: SocialKind, payload: unknown): string {
   switch (kind) {
     case "new": return captionNew(payload as NewPayload);
+    case "reminder": return captionReminder(payload as ReminderPayload);
     case "live": return captionLive(payload as LivePayload);
     case "standings": return captionStandings(payload as StandingsPayload);
     case "results": return captionResults(payload as ResultsPayload);

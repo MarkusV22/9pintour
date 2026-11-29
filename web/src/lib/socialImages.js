@@ -270,6 +270,55 @@ function tile(ctx, x, y, w, h, label, value, accent = C.red) {
 
 const seedOf = (p) => [...String(p?.t?.id ?? p?.title ?? "9")].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 100000, 7) + 1;
 
+/** Kacheltext Anmeldung/Startplätze */
+function registrationText(p) {
+  if (p.registration !== "offen") return "Auf Einladung";
+  if (!p.slots) return "Offen –\njetzt anmelden!";
+  if (p.slots.free <= 0) return "Ausgebucht";
+  return `${p.slots.free} von ${p.slots.total} frei\njetzt anmelden!`;
+}
+
+/** Großer Aufruf: freie Startplätze (Chrom-Zahl) + „Jetzt anmelden“ */
+function slotsCta(ctx, p, y, h) {
+  const open = p.registration === "offen";
+  panel(ctx, PAD, y, W - 2 * PAD, h, { c: 26, accent: C.red, fill: "rgba(10,22,48,0.72)" });
+  const cy = y + h / 2;
+  if (open && p.slots && p.slots.free > 0) {
+    chrome(ctx, String(p.slots.free), PAD + 50, cy + 52, { size: 140 });
+    setFont(ctx, 140, 900, HEAD);
+    const nx = PAD + 50 + ctx.measureText(String(p.slots.free)).width + 36;
+    text(ctx, "FREIE STARTPLÄTZE", nx, cy - 14, { size: 34, weight: 900, font: HEAD, color: C.text, maxW: W - PAD - 40 - nx });
+    text(ctx, `von ${p.slots.total} · jetzt anmelden auf 9pintour.at`, nx, cy + 30, { size: 26, color: C.teal, maxW: W - PAD - 40 - nx });
+  } else {
+    const [a, b] = !open ? ["AUF EINLADUNG", "Startplan & Infos auf 9pintour.at"]
+      : p.slots && p.slots.free <= 0 ? ["AUSGEBUCHT", "Danke für die vielen Anmeldungen!"] : ["ANMELDUNG OFFEN", "Jetzt Startplatz sichern auf 9pintour.at"];
+    chrome(ctx, a, W / 2, cy + 6, { size: 64, align: "center", maxW: W - 2 * PAD - 60 });
+    text(ctx, b, W / 2, cy + 52, { size: 26, color: C.teal, align: "center" });
+  }
+}
+
+// ------------------------------------------------------------------ Erinnerung (1–2 Wochen vorher)
+function drawReminder(ctx, p, imgs) {
+  background(ctx, seedOf(p) + 5);
+  let y = banner(ctx, imgs.banner, null);
+  kicker(ctx, p.days_left === 1 ? "MORGEN GEHT'S LOS" : `NOCH ${p.days_left} TAGE`, W / 2, y + 4, { align: "center" });
+  y += 70;
+  if (drawLogo(ctx, imgs.badge, W / 2, y + 95, 190)) y += 200; else y += 10;
+  const f = fitHead(ctx, p.t.name, W - 2 * PAD, 74, 2);
+  f.lines.forEach((l) => { y += f.size * 1.02; chrome(ctx, l, W / 2, y, { size: f.size, align: "center" }); });
+  y += 44;
+  text(ctx, `${fmtDays(p.t.days)}${p.t.location ? ` · ${p.t.location}` : ""}`, W / 2, y, { size: 28, color: C.muted, align: "center", maxW: W - 2 * PAD });
+  y += 30;
+  const ctaH = 210, tilesH = 150, gap = 24;
+  y += Math.max(0, (H - 120 - y - ctaH - gap - tilesH) / 2);
+  slotsCta(ctx, p, y, ctaH);
+  y += ctaH + gap;
+  const tw = (W - 2 * PAD - 24) / 2;
+  tile(ctx, PAD, y, tw, tilesH, "Kategorie", p.t.tier, C.navy);
+  tile(ctx, PAD + tw + 24, y, tw, tilesH, "Format", p.format.replace(" · ", "\n"), C.red);
+  footer(ctx, p.registration === "offen" ? "Anmeldung & Startplan auf" : "Infos & Startplan auf");
+}
+
 // ------------------------------------------------------------------ Neues Turnier
 function drawNew(ctx, p, imgs) {
   background(ctx, seedOf(p));
@@ -284,7 +333,7 @@ function drawNew(ctx, p, imgs) {
   y += 30;
   const tiles = [
     ["Datum", fmtDays(p.t.days).replace(" · ", "\n"), C.red], ["Ort", p.t.location || "folgt", C.navy],
-    ["Format", p.format.replace(" · ", "\n"), C.navy], ["Anmeldung", p.registration === "offen" ? "Offen –\njetzt anmelden!" : "Auf Einladung", C.red],
+    ["Format", p.format.replace(" · ", "\n"), C.navy], [p.registration === "offen" && p.slots ? "Startplätze" : "Anmeldung", registrationText(p), C.red],
   ];
   const tw = (W - 2 * PAD - 24) / 2, gap = 22;
   const avail = H - 120 - y;
@@ -487,6 +536,7 @@ function drawPage(ctx, post, page, imgs) {
   const p = post.payload;
   switch (post.kind) {
     case "new": return drawNew(ctx, p, imgs);
+    case "reminder": return drawReminder(ctx, p, imgs);
     case "live": return drawLive(ctx, p, imgs);
     case "service": return drawService(ctx, p, imgs);
     default: return drawGroupsPage(ctx, p, imgs, page);
