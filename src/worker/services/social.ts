@@ -12,7 +12,7 @@ import { finishedInSeason, standardRanking } from "../../rules/ranking";
 import { isEmptyScore, isNoShow, isWalkover } from "../../rules/scoreNotes";
 import {
   AUTO_KINDS, KIND_LABEL, SOCIAL_KINDS, captionFor, duePosts, refKey, teamFormat, titleFor, tournamentDays,
-  type Group, type LivePayload, type NewPayload, type PlanTournament, type ResultsPayload, type SocialKind, type StandingsPayload, type TournamentRef,
+  type Group, type LivePayload, type NewPayload, type Brand, type PlanTournament, type ResultsPayload, type SocialKind, type StandingsPayload, type TournamentRef,
 } from "../../rules/social";
 import { activeSeason, loadPlans, loadPlayers, loadResults, loadScores, loadTournaments } from "./data";
 import { metaAccount, publishFacebook, publishInstagram, MetaError } from "./meta";
@@ -74,8 +74,20 @@ async function loadTournament(db: DB, id: string): Promise<TRow> {
 /** Bild-Adressen absolut machen (Zeichen-Seite läuft auf derselben Adresse, Admin-Vorschau ebenso) */
 const absUrl = (env: Env, u: string | null) => (!u ? null : /^https?:\/\//.test(u) ? u : `${publicBase(env)}${u.startsWith("/") ? "" : "/"}${u}`);
 
-function ref(env: Env, t: TRow): TournamentRef {
-  return {
+/** Markenbilder aus den Einstellungen (PDF-Branding): Banner, Tour-Logo, Abzeichen je Kategorie bzw. 9PinFuture */
+const TIER_LOGO: Record<string, string> = {
+  "Grand Slam": "pdf_logo_grand_slam", "Masters 1000": "pdf_logo_masters_1000", "Masters 500": "pdf_logo_masters_500",
+  "Masters 250": "pdf_logo_masters_250", Challenger: "pdf_logo_challenger", Competition: "pdf_logo_competition",
+};
+export async function brandFor(env: Env, t: { tier?: string | null; series_type?: string | null } | null): Promise<Brand> {
+  const { results } = await env.DB.prepare("SELECT key, value FROM app_settings WHERE key = 'dashboard_banner_url' OR key LIKE 'pdf_logo_%'").all<{ key: string; value: string | null }>();
+  const s = Object.fromEntries(results.map((r) => [r.key, r.value]));
+  const badgeKey = t?.series_type === "future" ? "pdf_logo_future" : TIER_LOGO[t?.tier ?? ""] ?? "pdf_logo_tour";
+  return { banner: absUrl(env, s.dashboard_banner_url ?? null), tour: absUrl(env, s.pdf_logo_tour ?? null), badge: absUrl(env, s[badgeKey] ?? s.pdf_logo_tour ?? null) };
+}
+
+function ref(env: Env, t: TRow, brand: Brand): TournamentRef {
+  return { brand,
     id: t.id, name: t.name, series: t.series_type === "future" ? "future" : "standard", tier: tierLabel(t) || "9-Pin Tour",
     category: t.category, location: t.location, logo: absUrl(env, t.logo_url), days: tournamentDays(t), link: linkOf(env, t.id),
   };
@@ -131,14 +143,14 @@ function buildGroups(
 
 async function newPayload(env: Env, t: TRow): Promise<NewPayload> {
   return {
-    t: ref(env, t), format: teamFormat(t.team_size, t.category), registration: t.registration_type === "offen" ? "offen" : "einladung",
+    t: ref(env, t, await brandFor(env, t)), format: teamFormat(t.team_size, t.category), registration: t.registration_type === "offen" ? "offen" : "einladung",
     lanes: t.lane_count, description: short(t.description?.replace(/\s+/g, " ").trim() ?? null, 220),
   };
 }
 
 async function livePayload(env: Env, t: TRow, today: string): Promise<LivePayload> {
   const db = env.DB;
-  const r = ref(env, t);
+  const r = ref(env, t, await brandFor(env, t));
   const day = r.days.includes(today) ? today : (r.days[0] ?? today);
   const plan = (await loadPlans(db, t.id)).get(t.id) ?? { teams: [], schedules: [] };
   const { results: slots } = await db.prepare("SELECT day, start_time FROM schedules WHERE tournament_id = ? AND is_placeholder = 0 AND start_time IS NOT NULL").bind(t.id).all<{ day: string | null; start_time: string }>();
@@ -162,7 +174,7 @@ async function standingsPayload(env: Env, t: TRow, day: string): Promise<Standin
     scores, players, tier: t.tier || "Masters 250", tournamentId: t.id, isFinal: t.mode === "final",
     includeHobby: true, seriesType: t.series_type || "standard", teams: plan.teams, schedules: plan.schedules,
   });
-  const r = ref(env, t);
+  const r = ref(env, t, await brandFor(env, t));
   return { t: r, day, day_no: Math.max(1, r.days.indexOf(day) + 1), groups: buildGroups(records, players, bestScores(scores), future, future ? 3 : 5, false) };
 }
 
@@ -190,7 +202,7 @@ async function resultsPayload(env: Env, t: TRow): Promise<ResultsPayload> {
       };
     }
   }
-  return { t: ref(env, t), groups, participants: records.length, ranking };
+  return { t: ref(env, t, await brandFor(env, t)), groups, participants: records.length, ranking };
 }
 
 export async function buildPayload(env: Env, kind: SocialKind, tournamentId: string, o: { day?: string; now?: Date } = {}): Promise<unknown> {
@@ -243,7 +255,7 @@ export async function createPost(env: Env, kind: Exclude<SocialKind, "service">,
 /** Service-Post (von Hand): eigener Bildtext + Beitragstext */
 export async function createServicePost(env: Env, b: { title: string; subtitle: string; body: string; caption: string }) {
   const id = newId(), now = nowIso();
-  const payload = { t: null, title: b.title, subtitle: b.subtitle, body: b.body };
+  const payload = { t: null, brand: await brandFor(env, null), title: b.title, subtitle: b.subtitle, body: b.body };
   await env.DB.prepare(
     `INSERT INTO social_posts (id, kind, ref_key, tournament_id, title, scheduled_at, status, caption, payload, platforms, created_at, updated_at) VALUES (?, 'service', ?, NULL, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
   ).bind(id, `service:${id}`, titleFor("service", payload), now, b.caption, JSON.stringify(payload), defaultPlatforms(env).join(","), now, now).run();

@@ -1,22 +1,27 @@
-// Social-Media-Agent: Beitragsbilder 1080 × 1350 (4:5, Instagram/Facebook) im Design der 9-Pin Tour, gezeichnet mit Canvas.
-// Daten kommen fertig vom Server (post.payload). Ausgabe JPEG (Instagram verlangt JPEG).
+// Social-Media-Agent: Beitragsbilder 1080 × 1350 (4:5, Instagram/Facebook), gezeichnet mit Canvas.
+// Design nach dem 9pintour-Banner: dunkler, facettierter Petrol-Hintergrund mit Lichtstreifen, Chrom-Schrift kursiv,
+// Wappenfarben Rot/Dunkelblau, Banner oben, Kategorie-Abzeichen (NPT 500, Grand Slam, Future League …) aus dem PDF-Branding.
 // Gleicher Code im Admin (Vorschau/Freigabe) und auf der Zeichen-Seite für den Cloudflare-Browser (vollautomatisch).
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/700.css";
-import "@fontsource/inter/900.css";
+import "@fontsource/exo-2/800-italic.css";
+import "@fontsource/exo-2/900-italic.css";
 
 const W = 1080, H = 1350, PAD = 60;
 const BODY = "Inter, sans-serif";
-const BASE = {
-  bg1: "#0b1220", bg2: "#16233b", card: "rgba(255,255,255,0.06)", card2: "rgba(255,255,255,0.03)", line: "rgba(255,255,255,0.12)",
-  text: "#eef2f8", muted: "#9aa7bb", dim: "#64748b", gold: "#f5b82e", silver: "#cbd5e1", bronze: "#d08b4f", red: "#ef4444",
+const HEAD = '"Exo 2", sans-serif';
+const C = {
+  text: "#eef3f5", muted: "#9fb2b8", dim: "#5f7479",
+  red: "#d42a2a", red2: "#8f1116", navy: "#21468f", navy2: "#10234f",
+  streak: "#d9f7a1", teal: "#6fdccf",
+  glass: "rgba(6,14,17,0.72)", glass2: "rgba(6,14,17,0.5)",
 };
-// Akzentfarben: Tour blau/gold, 9PinFuture grün
-const THEME = {
-  standard: { accent: "#f5b82e", accent2: "#3b7be0", soft: "rgba(245,184,46,0.16)", label: "9-PIN TOUR" },
-  future: { accent: "#34d399", accent2: "#10b981", soft: "rgba(52,211,153,0.16)", label: "9PINFUTURE" },
+const METAL = {
+  chrome: ["#ffffff", "#dfe5e8", "#9aa6ad", "#f4f7f8", "#b9c3c8"],
+  gold: ["#fff6c8", "#f2cf63", "#a87a12", "#ffe48a", "#c99a2e"],
+  silver: ["#ffffff", "#e3e7ea", "#8e979d", "#f2f4f5", "#b3bbc0"],
+  bronze: ["#ffe0c2", "#d99357", "#7c4118", "#f0b27a", "#a8642e"],
 };
-const themeOf = (p) => THEME[p?.t?.series === "future" ? "future" : "standard"];
 
 const WD = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const WDL = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -30,23 +35,51 @@ function fmtDays(days = []) {
   return `${a.slice(8, 10)}.${a.slice(5, 7)}. – ${b.slice(8, 10)}.${b.slice(5, 7)}.${b.slice(0, 4)} · ${days.length} Spieltage`;
 }
 
-function rr(ctx, x, y, w, h, r) {
+// ------------------------------------------------------------------ Grundformen
+/** Fläche mit abgeschrägten Ecken (eckig wie die Facetten im Banner) */
+function chamfer(ctx, x, y, w, h, c = 18) {
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
+  ctx.moveTo(x + c, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h - c);
+  ctx.lineTo(x + w - c, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + c);
   ctx.closePath();
 }
-function box(ctx, x, y, w, h, r, fill) { ctx.fillStyle = fill; rr(ctx, x, y, w, h, r); ctx.fill(); }
+function metalGrad(ctx, x0, y0, x1, y1, m = METAL.chrome) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  [0, 0.42, 0.52, 0.78, 1].forEach((s, i) => g.addColorStop(s, m[i]));
+  return g;
+}
+const EDGE = ["rgba(255,255,255,0.35)", "rgba(255,255,255,0.08)", "rgba(255,255,255,0.03)", "rgba(255,255,255,0.18)", "rgba(255,255,255,0.06)"];
+/** Glas-Kachel mit feiner Chromkante */
+function panel(ctx, x, y, w, h, { c = 18, fill = C.glass, accent } = {}) {
+  chamfer(ctx, x, y, w, h, c);
+  ctx.fillStyle = fill; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = metalGrad(ctx, x, y, x + w, y + h, EDGE);
+  ctx.stroke();
+  if (accent) { ctx.fillStyle = accent; ctx.fillRect(x, y + c, 6, h - c); }
+}
 
-function text(ctx, s, x, y, { size = 28, weight = 400, color = BASE.text, align = "left", maxW } = {}) {
+function setFont(ctx, size, weight, font) { ctx.font = `${font === HEAD ? "italic " : ""}${weight} ${size}px ${font}`; }
+function text(ctx, s, x, y, { size = 28, weight = 400, font = BODY, color = C.text, align = "left", maxW } = {}) {
   let sz = size;
-  ctx.font = `${weight} ${sz}px ${BODY}`;
-  if (maxW) while (sz > 12 && ctx.measureText(s).width > maxW) { sz -= 1; ctx.font = `${weight} ${sz}px ${BODY}`; }
+  setFont(ctx, sz, weight, font);
+  if (maxW) while (sz > 12 && ctx.measureText(s).width > maxW) { sz -= 1; setFont(ctx, sz, weight, font); }
   ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "alphabetic";
   ctx.fillText(s, x, y);
+  return sz;
+}
+/** Chrom-Schrift kursiv wie im Logo: Metallverlauf, dunkler Schatten, feine Kontur */
+function chrome(ctx, s, x, y, { size = 72, align = "left", maxW, metal = METAL.chrome, weight = 900 } = {}) {
+  let sz = size;
+  setFont(ctx, sz, weight, HEAD);
+  if (maxW) while (sz > 14 && ctx.measureText(s).width > maxW) { sz -= 1; setFont(ctx, sz, weight, HEAD); }
+  ctx.textAlign = align; ctx.textBaseline = "alphabetic";
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = sz * 0.18; ctx.shadowOffsetY = sz * 0.06;
+  ctx.fillStyle = metalGrad(ctx, 0, y - sz * 0.78, 0, y + sz * 0.08, metal);
+  ctx.fillText(s, x, y);
+  ctx.restore();
+  ctx.lineWidth = Math.max(1, sz / 48); ctx.strokeStyle = "rgba(20,30,34,0.55)";
+  ctx.strokeText(s, x, y);
   return sz;
 }
 
@@ -61,180 +94,258 @@ function wrapWords(ctx, str, maxW) {
   if (line) out.push(line);
   return out;
 }
-
-/** Überschrift auf max. `lines` Zeilen umbrechen, Schrift verkleinern bis es passt */
-function fitBlock(ctx, s, maxW, size, lines = 2, weight = 900) {
-  for (let sz = size; sz >= 28; sz -= 2) {
-    ctx.font = `${weight} ${sz}px ${BODY}`;
+/** Überschrift (Chrom) auf max. `lines` Zeilen umbrechen, Schrift verkleinern bis es passt */
+function fitHead(ctx, s, maxW, size, lines = 2) {
+  for (let sz = size; sz >= 30; sz -= 2) {
+    setFont(ctx, sz, 900, HEAD);
     const l = wrapWords(ctx, s, maxW);
     if (l.length <= lines && l.every((x) => ctx.measureText(x).width <= maxW)) return { lines: l, size: sz };
   }
-  ctx.font = `${weight} 28px ${BODY}`;
-  return { lines: wrapWords(ctx, s, maxW).slice(0, lines), size: 28 };
+  setFont(ctx, 30, 900, HEAD);
+  return { lines: wrapWords(ctx, s, maxW).slice(0, lines), size: 30 };
 }
 
+// ------------------------------------------------------------------ Bilder
 function loadImage(src) {
   return new Promise((resolve) => {
     if (!src) return resolve(null);
     const img = new Image();
     img.crossOrigin = "anonymous";
-    const t = setTimeout(() => resolve(null), 8000);
+    const t = setTimeout(() => resolve(null), 10000);
     img.onload = () => { clearTimeout(t); resolve(img); };
     img.onerror = () => { clearTimeout(t); resolve(null); };
     img.src = src;
   });
 }
-function logo(ctx, img, cx, cy, size) {
+/** Logos haben weißen Hintergrund → vom Rand her freistellen (Flutfüllung über helle, ungesättigte Pixel, weicher Rand) */
+function cutout(img) {
+  const s = Math.min(1, 700 / Math.max(img.width, img.height));
+  const w = Math.round(img.width * s), h = Math.round(img.height * s);
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d");
+  ctx.drawImage(img, 0, 0, w, h);
+  let data;
+  try { data = ctx.getImageData(0, 0, w, h); } catch { return img; } // fremde Herkunft → unverändert
+  const d = data.data;
+  if (d[3] < 250) return img; // Ecke schon transparent → bereits freigestellt
+  const light = (i) => { const r = d[i], g = d[i + 1], b = d[i + 2]; return Math.min(r, g, b) > 205 && Math.max(r, g, b) - Math.min(r, g, b) < 28; };
+  const seen = new Uint8Array(w * h);
+  const stack = [];
+  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+  while (stack.length) {
+    const p = stack.pop();
+    if (seen[p]) continue;
+    seen[p] = 1;
+    if (!light(p * 4)) continue;
+    seen[p] = 2;
+    const x = p % w;
+    if (x > 0) stack.push(p - 1);
+    if (x < w - 1) stack.push(p + 1);
+    if (p >= w) stack.push(p - w);
+    if (p < w * (h - 1)) stack.push(p + w);
+  }
+  for (let p = 0; p < w * h; p++) {
+    if (seen[p] === 2) { d[p * 4 + 3] = 0; continue; }
+    // Kante: Nachbar freigestellt → halbtransparent, je heller desto durchsichtiger
+    const x = p % w;
+    const edge = (x > 0 && seen[p - 1] === 2) || (x < w - 1 && seen[p + 1] === 2) || (p >= w && seen[p - w] === 2) || (p < w * (h - 1) && seen[p + w] === 2);
+    if (edge) { const m = Math.min(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]); d[p * 4 + 3] = Math.max(60, Math.min(255, (255 - m) * 3)); }
+  }
+  ctx.putImageData(data, 0, 0);
+  return cv;
+}
+function drawLogo(ctx, img, cx, cy, size, glow = true) {
   if (!img) return false;
   const s = Math.min(size / img.width, size / img.height);
+  ctx.save();
+  if (glow) { ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12; }
   ctx.drawImage(img, cx - (img.width * s) / 2, cy - (img.height * s) / 2, img.width * s, img.height * s);
+  ctx.restore();
   return true;
 }
 
-/** Hintergrund: dunkles Blau mit Kegelbahn-Linien und Akzentlinie oben */
-function background(ctx, th) {
+// ------------------------------------------------------------------ Hintergrund wie der Banner
+function rng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+function background(ctx, seed = 7) {
   const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, BASE.bg1); g.addColorStop(1, BASE.bg2);
+  g.addColorStop(0, "#03080a"); g.addColorStop(0.45, "#0c1c21"); g.addColorStop(1, "#050c0e");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  // Bahnen (perspektivisch zum Fluchtpunkt oben)
-  ctx.strokeStyle = "rgba(255,255,255,0.03)"; ctx.lineWidth = 3;
-  for (let i = -6; i <= 6; i++) { ctx.beginPath(); ctx.moveTo(W / 2 + i * 18, -40); ctx.lineTo(W / 2 + i * 260, H); ctx.stroke(); }
-  // Lichtkegel in Akzentfarbe
-  const r = ctx.createRadialGradient(W - 120, 120, 10, W - 120, 120, 620);
-  r.addColorStop(0, th.soft); r.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = r; ctx.fillRect(0, 0, W, H);
-  const a = ctx.createLinearGradient(0, 0, W, 0);
-  a.addColorStop(0, th.accent); a.addColorStop(1, th.accent2);
-  ctx.fillStyle = a; ctx.fillRect(0, 0, W, 10);
+  // Facetten: Dreiecksnetz mit leicht unterschiedlicher Helligkeit
+  const r = rng(seed), step = 180;
+  const pts = [];
+  for (let y = -1; y <= H / step + 1; y++) {
+    pts.push([]);
+    for (let x = -1; x <= W / step + 1; x++) pts[pts.length - 1].push([x * step + (r() - 0.5) * 120, y * step + (r() - 0.5) * 120]);
+  }
+  ctx.lineWidth = 1.5;
+  for (let j = 0; j < pts.length - 1; j++) for (let i = 0; i < pts[j].length - 1; i++) {
+    const a = pts[j][i], b = pts[j][i + 1], c = pts[j + 1][i], d = pts[j + 1][i + 1];
+    for (const tri of [[a, b, d], [a, d, c]]) {
+      ctx.beginPath(); ctx.moveTo(...tri[0]); ctx.lineTo(...tri[1]); ctx.lineTo(...tri[2]); ctx.closePath();
+      ctx.fillStyle = `rgba(${110 + r() * 60},${170 + r() * 50},${180 + r() * 40},${0.015 + r() * 0.05})`; ctx.fill();
+      ctx.strokeStyle = "rgba(160,210,220,0.05)"; ctx.stroke();
+    }
+  }
+  // Lichtstreifen diagonal (gelbgrün/türkis) mit Glanzpunkten
+  const streak = (x0, y0, x1, y1, color, width, alpha) => {
+    const lg = ctx.createLinearGradient(x0, y0, x1, y1);
+    lg.addColorStop(0, "rgba(0,0,0,0)"); lg.addColorStop(0.5, color); lg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = lg; ctx.lineWidth = width;
+    ctx.shadowColor = color; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.restore();
+  };
+  streak(-100, H * 0.95, W * 0.95, -60, C.streak, 3, 0.55);
+  streak(W * 0.15, H + 40, W + 120, H * 0.18, C.teal, 2, 0.4);
+  streak(-60, H * 0.62, W * 0.55, -40, C.streak, 1.5, 0.3);
+  const flare = (x, y, rad) => {
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    rg.addColorStop(0, "rgba(235,255,200,0.35)"); rg.addColorStop(1, "rgba(235,255,200,0)");
+    ctx.fillStyle = rg; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  };
+  flare(W - 30, H * 0.46, 70); flare(24, H * 0.86, 50);
+  // Vignette
+  const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.8);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.55)");
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
 }
 
-/** Etikett oben links (z. B. „NEUES TURNIER“), liefert die Breite */
-function pill(ctx, label, x, y, { fill, color = BASE.bg1, size = 26, dot } = {}) {
-  ctx.font = `900 ${size}px ${BODY}`;
-  const w = ctx.measureText(label).width + 48 + (dot ? 30 : 0);
-  box(ctx, x, y, w, size + 30, (size + 30) / 2, fill);
-  if (dot) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + 32, y + (size + 30) / 2, 9, 0, Math.PI * 2); ctx.fill(); }
-  text(ctx, label, x + 24 + (dot ? 30 : 0), y + size + 6, { size, weight: 900, color });
+/** Banner oben (volle Breite oder auf Höhe `h`, seitlich weich auslaufend); liefert die Unterkante */
+function banner(ctx, img, h) {
+  if (!img) {
+    chrome(ctx, "9PINTOUR", W / 2, (h ?? 230) * 0.62, { size: Math.round((h ?? 230) * 0.45), align: "center" });
+    return h ?? 230;
+  }
+  const s = h ? h / img.height : W / img.width;
+  const bw = Math.round(img.width * s), bh = Math.round(img.height * s), bx = (W - bw) / 2;
+  const cv = document.createElement("canvas");
+  cv.width = bw; cv.height = bh;
+  const b = cv.getContext("2d");
+  b.drawImage(img, 0, 0, bw, bh);
+  b.globalCompositeOperation = "destination-in";
+  const fade = (x0, y0, x1, y1, stops) => { const g = b.createLinearGradient(x0, y0, x1, y1); stops.forEach(([s2, a]) => g.addColorStop(s2, `rgba(0,0,0,${a})`)); b.fillStyle = g; b.fillRect(0, 0, bw, bh); };
+  fade(0, 0, 0, bh, [[0, 1], [0.86, 1], [1, 0]]);
+  if (bw < W) fade(0, 0, bw, 0, [[0, 0], [0.14, 1], [0.86, 1], [1, 0]]);
+  ctx.drawImage(cv, bx, 0);
+  return bh;
+}
+
+/** Etikett als schräges Wappen-Band: Rot | Dunkelblau (wie das Logo) */
+function kicker(ctx, label, x, y, { live = false, align = "left" } = {}) {
+  setFont(ctx, 30, 900, HEAD);
+  const tw = ctx.measureText(label).width + (live ? 34 : 0);
+  const w = tw + 70, h = 56, k = 18;
+  const x0 = align === "center" ? x - w / 2 : x;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
+  ctx.beginPath(); ctx.moveTo(x0 + k, y); ctx.lineTo(x0 + w, y); ctx.lineTo(x0 + w - k, y + h); ctx.lineTo(x0, y + h); ctx.closePath();
+  const g = ctx.createLinearGradient(x0, y, x0 + w, y + h);
+  if (live) { g.addColorStop(0, C.red); g.addColorStop(1, C.red2); }
+  else { g.addColorStop(0, C.red); g.addColorStop(0.47, C.red2); g.addColorStop(0.53, C.navy); g.addColorStop(1, C.navy2); }
+  ctx.fillStyle = g; ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 2; ctx.strokeStyle = metalGrad(ctx, x0, y, x0, y + h); ctx.stroke();
+  if (live) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x0 + 44, y + h / 2, 9, 0, Math.PI * 2); ctx.fill(); }
+  text(ctx, label, x0 + 35 + (live ? 34 : 0), y + 40, { size: 30, weight: 900, font: HEAD, color: "#fff" });
   return w;
 }
 
-/** Kopf: Serie + Kategorie, Turniername groß, Unterzeile; Logo rechts. Liefert y unter dem Kopf. */
-function header(ctx, th, p, imgs, kicker, sub) {
-  const lg = imgs.get(p.t?.logo);
-  const right = lg ? 230 : 0;
-  text(ctx, `${th.label}${kicker ? `  ·  ${kicker}` : ""}`.toUpperCase(), PAD, PAD + 44, { size: 26, weight: 900, color: th.accent, maxW: W - 2 * PAD - right });
-  const f = fitBlock(ctx, p.t?.name ?? "", W - 2 * PAD - right, 70, 2);
-  let y = PAD + 66;
-  f.lines.forEach((l) => { y += f.size * 1.08; text(ctx, l, PAD, y, { size: f.size, weight: 900 }); });
-  if (sub) { y += 52; text(ctx, sub, PAD, y, { size: 30, color: BASE.muted, maxW: W - 2 * PAD - right }); }
-  if (lg) logo(ctx, lg, W - PAD - 100, PAD + 120, 200);
-  return Math.max(y, lg ? PAD + 240 : 0) + 44;
+function footer(ctx, note) {
+  ctx.fillStyle = metalGrad(ctx, PAD, 0, W - PAD, 0, ["rgba(255,255,255,0)", "rgba(255,255,255,0.35)", "rgba(255,255,255,0.15)", "rgba(255,255,255,0.35)", "rgba(255,255,255,0)"]);
+  ctx.fillRect(PAD, H - 92, W - 2 * PAD, 2);
+  chrome(ctx, "9PINTOUR.AT", W - PAD, H - 36, { size: 40, align: "right" });
+  if (note) text(ctx, note, PAD, H - 42, { size: 24, color: C.muted, maxW: W - 2 * PAD - 330 });
 }
 
-function footer(ctx, th, note) {
-  ctx.fillStyle = BASE.line; ctx.fillRect(PAD, H - 96, W - 2 * PAD, 2);
-  text(ctx, "9PINTOUR.AT", W - PAD, H - 44, { size: 34, weight: 900, align: "right", color: BASE.text });
-  if (note) text(ctx, note, PAD, H - 46, { size: 24, color: BASE.muted, maxW: W - 2 * PAD - 300 });
+/** Info-Kachel: Beschriftung + Wert ("\n" = gewollter Umbruch, max. 2 Zeilen) */
+function tile(ctx, x, y, w, h, label, value, accent = C.red) {
+  panel(ctx, x, y, w, h, { accent });
+  text(ctx, label.toUpperCase(), x + 30, y + 44, { size: 20, weight: 700, color: C.teal });
+  const wrap = (size) => { setFont(ctx, size, 700, BODY); return String(value || "–").split("\n").flatMap((part) => wrapWords(ctx, part, w - 60)); };
+  let size = 34, lines = wrap(size);
+  while (lines.length > 2 && size > 22) { size -= 2; lines = wrap(size); }
+  lines.slice(0, 2).forEach((l, i) => text(ctx, l, x + 30, y + 92 + i * (size + 8), { size, weight: 700, maxW: w - 60 }));
 }
 
-/** Info-Kachel: kleine Beschriftung + Wert (max. 2 Zeilen) */
-function tile(ctx, th, x, y, w, h, label, value) {
-  box(ctx, x, y, w, h, 24, BASE.card);
-  text(ctx, label.toUpperCase(), x + 28, y + 44, { size: 20, weight: 700, color: th.accent });
-  // "\n" = gewollter Zeilenumbruch, sonst automatisch umbrechen (max. 2 Zeilen)
-  const wrap = () => String(value || "–").split("\n").flatMap((part) => wrapWords(ctx, part, w - 56));
-  let size = 34;
-  ctx.font = `700 ${size}px ${BODY}`;
-  let lines = wrap();
-  while (lines.length > 2 && size > 22) { size -= 2; ctx.font = `700 ${size}px ${BODY}`; lines = wrap(); }
-  lines.slice(0, 2).forEach((l, i) => text(ctx, l, x + 28, y + 92 + i * (size + 8), { size, weight: 700, maxW: w - 56 }));
-}
+const seedOf = (p) => [...String(p?.t?.id ?? p?.title ?? "9")].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 100000, 7) + 1;
 
 // ------------------------------------------------------------------ Neues Turnier
 function drawNew(ctx, p, imgs) {
-  const th = themeOf(p);
-  background(ctx, th);
-  pill(ctx, p.t.series === "future" ? "NEUES NACHWUCHS-TURNIER" : "NEUES TURNIER", PAD, PAD, { fill: th.accent });
-  const lg = imgs.get(p.t.logo);
-  let y = PAD + 120;
-  if (lg) { logo(ctx, lg, W / 2, y + 150, 300); y += 330; }
-  else {
-    // ohne Logo: großes Serien-Emblem
-    text(ctx, th.label, W / 2, y + 150, { size: 120, weight: 900, color: "rgba(255,255,255,0.07)", align: "center", maxW: W - 2 * PAD });
-    y += 230;
-  }
-  const f = fitBlock(ctx, p.t.name, W - 2 * PAD, 78, 2);
-  f.lines.forEach((l) => { y += f.size * 1.1; text(ctx, l, W / 2, y, { size: f.size, weight: 900, align: "center" }); });
-  y += 50;
-  text(ctx, p.t.tier.toUpperCase(), W / 2, y, { size: 30, weight: 900, color: th.accent, align: "center" });
-  y += 40;
+  background(ctx, seedOf(p));
+  let y = banner(ctx, imgs.banner, null);
+  kicker(ctx, p.t.series === "future" ? "NEUES NACHWUCHS-TURNIER" : "NEUES TURNIER", W / 2, y + 4, { align: "center" });
+  y += 70;
+  if (drawLogo(ctx, imgs.badge, W / 2, y + 115, 230)) y += 236; else y += 20;
+  const f = fitHead(ctx, p.t.name, W - 2 * PAD, 76, 2);
+  f.lines.forEach((l) => { y += f.size * 1.02; chrome(ctx, l, W / 2, y, { size: f.size, align: "center" }); });
+  y += 44;
+  text(ctx, p.t.tier.toUpperCase(), W / 2, y, { size: 26, weight: 700, color: C.teal, align: "center" });
+  y += 30;
   const tiles = [
-    ["Datum", fmtDays(p.t.days).replace(" · ", "\n")], ["Ort", p.t.location || "folgt"],
-    ["Format", p.format.replace(" · ", "\n")], ["Anmeldung", p.registration === "offen" ? "Offen – jetzt anmelden!" : "Auf Einladung"],
+    ["Datum", fmtDays(p.t.days).replace(" · ", "\n"), C.red], ["Ort", p.t.location || "folgt", C.navy],
+    ["Format", p.format.replace(" · ", "\n"), C.navy], ["Anmeldung", p.registration === "offen" ? "Offen –\njetzt anmelden!" : "Auf Einladung", C.red],
   ];
-  const tw = (W - 2 * PAD - 24) / 2;
-  const avail = H - 140 - y;
-  const rows = Math.ceil(tiles.length / 2);
-  const gap = 24, th2 = Math.min(190, (avail - (rows - 1) * gap) / rows);
-  y += Math.max(0, (avail - rows * th2 - (rows - 1) * gap) / 2); // restlichen Platz gleichmäßig verteilen
-  tiles.forEach(([l, v], i) => tile(ctx, th, PAD + (i % 2) * (tw + 24), y + Math.floor(i / 2) * (th2 + gap), tw, th2, l, v));
-  footer(ctx, th, "Infos & Startplan auf");
+  const tw = (W - 2 * PAD - 24) / 2, gap = 22;
+  const avail = H - 120 - y;
+  const th = Math.min(170, (avail - gap) / 2);
+  y += Math.max(0, (avail - 2 * th - gap) / 2);
+  tiles.forEach(([l, v, a], i) => tile(ctx, PAD + (i % 2) * (tw + 24), y + Math.floor(i / 2) * (th + gap), tw, th, l, v, a));
+  footer(ctx, "Infos & Startplan auf");
 }
 
 // ------------------------------------------------------------------ Turnierstart
 function drawLive(ctx, p, imgs) {
-  const th = themeOf(p);
-  background(ctx, th);
-  pill(ctx, "HEUTE LIVE", PAD, PAD, { fill: BASE.red, color: "#fff", dot: true });
-  const lg = imgs.get(p.t.logo);
-  let y = PAD + 120;
-  if (lg) { logo(ctx, lg, W / 2, y + 130, 260); y += 290; } else y += 60;
-  const f = fitBlock(ctx, p.t.name, W - 2 * PAD, 78, 2);
-  f.lines.forEach((l) => { y += f.size * 1.1; text(ctx, l, W / 2, y, { size: f.size, weight: 900, align: "center" }); });
-  y += 50;
-  text(ctx, `${dayLong(p.day)}${p.t.location ? ` · ${p.t.location}` : ""}`, W / 2, y, { size: 32, color: BASE.muted, align: "center", maxW: W - 2 * PAD });
-  y += 50;
-  // großer Startzeitpunkt
-  if (p.first_start) {
-    box(ctx, PAD, y, W - 2 * PAD, 170, 28, th.soft);
-    text(ctx, "ERSTER START", W / 2, y + 56, { size: 24, weight: 900, color: th.accent, align: "center" });
-    text(ctx, `${p.first_start} Uhr`, W / 2, y + 138, { size: 80, weight: 900, align: "center" });
-    y += 200;
-  }
+  background(ctx, seedOf(p) + 3);
+  let y = banner(ctx, imgs.banner, null);
+  kicker(ctx, "HEUTE LIVE", W / 2, y + 4, { live: true, align: "center" });
+  y += 70;
+  if (drawLogo(ctx, imgs.badge, W / 2, y + 100, 200)) y += 210;
+  const f = fitHead(ctx, p.t.name, W - 2 * PAD, 74, 2);
+  f.lines.forEach((l) => { y += f.size * 1.02; chrome(ctx, l, W / 2, y, { size: f.size, align: "center" }); });
+  y += 46;
+  text(ctx, `${dayLong(p.day)}${p.t.location ? ` · ${p.t.location}` : ""}`, W / 2, y, { size: 30, color: C.muted, align: "center", maxW: W - 2 * PAD });
+  y += 34;
   const stats = [
     p.teams > 1 ? ["Mannschaften", String(p.teams)] : null,
     p.starters ? ["Starter", String(p.starters)] : null,
     p.t.days.length > 1 ? ["Spieltage", String(p.t.days.length)] : null,
     p.venues.length > 1 ? ["Spielorte", String(p.venues.length)] : null,
   ].filter(Boolean).slice(0, 3);
+  const blockH = (p.first_start ? 172 : 0) + (stats.length ? 172 : 0) + (p.livestream ? 96 : 0);
+  y += Math.max(0, (H - 120 - y - blockH) / 2);
+  if (p.first_start) {
+    panel(ctx, PAD, y, W - 2 * PAD, 150, { c: 26, accent: C.red });
+    text(ctx, "ERSTER START", PAD + 50, y + 88, { size: 26, weight: 700, color: C.teal });
+    chrome(ctx, `${p.first_start} UHR`, W - PAD - 40, y + 108, { size: 92, align: "right" });
+    y += 172;
+  }
   if (stats.length) {
-    const sw = (W - 2 * PAD - (stats.length - 1) * 24) / stats.length;
+    const sw = (W - 2 * PAD - (stats.length - 1) * 22) / stats.length;
     stats.forEach(([l, v], i) => {
-      const x = PAD + i * (sw + 24);
-      box(ctx, x, y, sw, 150, 24, BASE.card);
-      text(ctx, v, x + sw / 2, y + 86, { size: 64, weight: 900, align: "center" });
-      text(ctx, l.toUpperCase(), x + sw / 2, y + 126, { size: 20, weight: 700, color: BASE.muted, align: "center" });
+      const x = PAD + i * (sw + 22);
+      panel(ctx, x, y, sw, 150);
+      chrome(ctx, v, x + sw / 2, y + 90, { size: 70, align: "center" });
+      text(ctx, l.toUpperCase(), x + sw / 2, y + 128, { size: 20, weight: 700, color: C.muted, align: "center" });
     });
-    y += 174;
+    y += 172;
   }
-  if (p.livestream && y < H - 230) {
-    box(ctx, PAD, y, W - 2 * PAD, 96, 24, BASE.card);
-    text(ctx, "▶ LIVESTREAM", PAD + 28, y + 60, { size: 26, weight: 900, color: BASE.red });
-    text(ctx, p.livestream.replace(/^https?:\/\/(www\.)?/, ""), W - PAD - 28, y + 60, { size: 28, weight: 700, align: "right", maxW: W - 2 * PAD - 320 });
+  if (p.livestream && y < H - 220) {
+    panel(ctx, PAD, y, W - 2 * PAD, 96, { accent: C.red });
+    text(ctx, "▶ LIVESTREAM", PAD + 34, y + 60, { size: 26, weight: 900, font: HEAD, color: "#ff5a5a" });
+    text(ctx, p.livestream.replace(/^https?:\/\/(www\.)?/, ""), W - PAD - 30, y + 60, { size: 28, weight: 700, align: "right", maxW: W - 2 * PAD - 340 });
   }
-  footer(ctx, th, p.t.series === "future" ? "Gut Holz unserem Nachwuchs! Live-Ergebnisse:" : "Gut Holz! Live-Ergebnisse auf");
+  footer(ctx, p.t.series === "future" ? "Gut Holz unserem Nachwuchs! Live-Ergebnisse:" : "Gut Holz! Live-Ergebnisse auf");
 }
 
 // ------------------------------------------------------------------ Wertungen (Zwischenstand, Endergebnis, Rangliste)
-const ROW_MAX = 88, ROW_MIN = 64, GROUP_H = 62, GROUP_GAP = 22;
+const ROW_MAX = 88, ROW_MIN = 62, GROUP_H = 58, GROUP_GAP = 18;
 const groupHeight = (g, rowH = ROW_MIN) => GROUP_H + Math.max(1, g.rows.length) * rowH + GROUP_GAP;
-/** Zeilenhöhe so, dass die Gruppen einer Seite den Platz füllen (zwischen ROW_MIN und ROW_MAX) */
 const rowHeightFor = (groups, avail) => {
   const rows = groups.reduce((s, g) => s + Math.max(1, g.rows.length), 0) || 1;
-  const fixed = groups.reduce((s) => s + GROUP_H + GROUP_GAP, 0);
+  const fixed = groups.length * (GROUP_H + GROUP_GAP);
   return Math.max(ROW_MIN, Math.min(ROW_MAX, Math.floor((avail - fixed) / rows)));
 };
-
 /** Gruppen auf Seiten verteilen (Gruppe wird nicht geteilt) */
 function paginate(groups, avail) {
   const pages = [];
@@ -248,79 +359,94 @@ function paginate(groups, avail) {
   return pages.length ? pages : [[]];
 }
 
-const MEDAL = [BASE.gold, BASE.silver, BASE.bronze];
-function rankRow(ctx, th, r, x, y, w, i, rowH) {
-  const k = rowH / ROW_MAX;
-  box(ctx, x, y + 4, w, rowH - 8, 18, i % 2 ? BASE.card2 : BASE.card);
-  const cy = y + rowH / 2;
-  const m = MEDAL[r.rank - 1];
-  ctx.fillStyle = m ?? "rgba(255,255,255,0.10)";
-  ctx.beginPath(); ctx.arc(x + 46, cy, 25 * Math.max(0.85, k), 0, Math.PI * 2); ctx.fill();
-  text(ctx, String(r.rank), x + 46, cy + 10, { size: 28, weight: 900, align: "center", color: m ? BASE.bg1 : BASE.text });
-  const big = Math.round(33 * Math.max(0.85, k)), small = Math.round(22 * Math.max(0.9, k));
-  const valueW = 250;
-  const nameW = w - 100 - valueW - 20;
-  const top = cy - small * 0.35, bottom = cy + big * 0.62 + 4;
+const MEDALS = [METAL.gold, METAL.silver, METAL.bronze];
+function rankRow(ctx, r, x, y, w, i, rowH) {
+  const k = Math.max(0.85, rowH / ROW_MAX);
+  const h = rowH - 8, top = y + 4, cy = y + rowH / 2;
+  panel(ctx, x, top, w, h, { c: 14, fill: i % 2 ? C.glass2 : C.glass });
+  // Platz als schräges Metallschild (Gold/Silber/Bronze wie die Kategorie-Abzeichen)
+  const m = MEDALS[r.rank - 1];
+  const bw = 64, sk = 12;
+  ctx.beginPath(); ctx.moveTo(x + sk, top); ctx.lineTo(x + bw + sk, top); ctx.lineTo(x + bw, top + h); ctx.lineTo(x, top + h); ctx.closePath();
+  ctx.fillStyle = m ? metalGrad(ctx, 0, top, 0, top + h, m) : "rgba(255,255,255,0.08)"; ctx.fill();
+  text(ctx, String(r.rank), x + bw / 2 + sk / 2, cy + 11 * k, { size: Math.round(32 * k), weight: 900, font: HEAD, align: "center", color: m ? "#1a1a1a" : C.text });
+  const big = Math.round(32 * k), small = Math.round(21 * Math.max(0.9, k));
+  const nx = x + bw + 30, nameW = w - (bw + 30) - 270;
+  const lineTop = cy - small * 0.3, lineBot = cy + big * 0.62 + 4;
   if (r.club) {
-    text(ctx, r.name, x + 92, top, { size: big, weight: 700, maxW: nameW });
-    text(ctx, r.club, x + 92, bottom, { size: small, color: BASE.muted, maxW: nameW });
-  } else text(ctx, r.name, x + 92, cy + big * 0.35, { size: big, weight: 700, maxW: nameW });
-  const vColor = r.rank <= 3 ? th.accent : BASE.text;
+    text(ctx, r.name, nx, lineTop, { size: big, weight: 700, maxW: nameW });
+    text(ctx, r.club, nx, lineBot, { size: small, color: C.muted, maxW: nameW });
+  } else text(ctx, r.name, nx, cy + big * 0.36, { size: big, weight: 700, maxW: nameW });
+  const vx = x + w - 26, metal = m ?? METAL.chrome;
   if (r.extra) {
-    text(ctx, r.value, x + w - 24, top, { size: big, weight: 900, align: "right", color: vColor });
-    text(ctx, r.extra, x + w - 24, bottom, { size: small, weight: 700, color: BASE.muted, align: "right" });
-  } else text(ctx, r.value, x + w - 24, cy + big * 0.35, { size: big, weight: 900, align: "right", color: vColor });
+    chrome(ctx, r.value, vx, lineTop + 2, { size: big + 2, align: "right", metal });
+    text(ctx, r.extra, vx, lineBot, { size: small, weight: 700, color: C.teal, align: "right" });
+  } else chrome(ctx, r.value, vx, cy + big * 0.38, { size: big + 2, align: "right", metal });
 }
 
-function drawGroupsPage(ctx, p, imgs, { kicker, sub, groups, note }) {
-  const th = themeOf(p);
-  background(ctx, th);
-  let y = header(ctx, th, p, imgs, kicker, sub);
-  const rowH = rowHeightFor(groups, H - 130 - y);
+const BANNER_SMALL = 190;
+/** Kopf der Wertungsseiten: kleiner Banner, Abzeichen links, Etikett + Turniername + Unterzeile. Liefert y. */
+function groupsHeader(ctx, p, imgs, label, sub) {
+  let y = banner(ctx, imgs.banner, BANNER_SMALL) + 6;
+  const has = !!imgs.badge;
+  if (has) drawLogo(ctx, imgs.badge, PAD + 80, y + 86, 165);
+  const x = has ? PAD + 190 : PAD, maxW = W - PAD - x;
+  kicker(ctx, label, x, y);
+  y += 56;
+  const f = fitHead(ctx, p.t.name, maxW, 60, 2);
+  f.lines.forEach((l) => { y += f.size * 1.02; chrome(ctx, l, x, y, { size: f.size }); });
+  if (sub) { y += 40; text(ctx, sub, x, y, { size: 26, color: C.muted, maxW }); }
+  return Math.max(y, has ? BANNER_SMALL + 6 + 172 : 0) + 26;
+}
+
+function drawGroupsPage(ctx, p, imgs, { label, sub, groups, note }) {
+  background(ctx, seedOf(p) + groups.length);
+  let y = groupsHeader(ctx, p, imgs, label, sub);
+  const rowH = rowHeightFor(groups, H - 120 - y);
   for (const g of groups) {
-    text(ctx, g.name.toUpperCase(), PAD, y + 40, { size: 30, weight: 900, color: th.accent });
-    if (g.total && g.total > g.rows.length) text(ctx, `${g.total} gewertet`, W - PAD, y + 40, { size: 22, color: BASE.muted, align: "right" });
+    text(ctx, g.name.toUpperCase(), PAD, y + 38, { size: 30, weight: 900, font: HEAD, color: C.teal });
+    if (g.total && g.total > g.rows.length) text(ctx, `${g.total} gewertet`, W - PAD, y + 38, { size: 21, color: C.muted, align: "right" });
     y += GROUP_H;
-    if (!g.rows.length) { text(ctx, "noch keine Ergebnisse", PAD, y + 46, { size: 26, color: BASE.muted }); y += rowH; }
-    g.rows.forEach((r, i) => { rankRow(ctx, th, r, PAD, y, W - 2 * PAD, i, rowH); y += rowH; });
+    if (!g.rows.length) { text(ctx, "noch keine Ergebnisse", PAD, y + 44, { size: 26, color: C.muted }); y += rowH; }
+    g.rows.forEach((r, i) => { rankRow(ctx, r, PAD, y, W - 2 * PAD, i, rowH); y += rowH; });
     y += GROUP_GAP;
   }
-  footer(ctx, th, note);
+  footer(ctx, note);
 }
 
 /** Seiten eines Wertungs-Beitrags (je Seite ein Bild); headerY = gemessene Kopfhöhe */
 function pagesFor(post, headerY) {
   const p = post.payload;
-  const avail = H - 130 - headerY;
+  const avail = H - 120 - headerY;
   if (post.kind === "standings") {
     const pages = paginate(p.groups, avail);
-    return pages.map((groups, i) => ({ kicker: `Zwischenstand${pages.length > 1 ? ` ${i + 1}/${pages.length}` : ""}`, sub: `nach Spieltag ${p.day_no} · ${dayShort(p.day)}`, groups, note: "Live-Ergebnisse auf" }));
+    return pages.map((groups, i) => ({ label: `ZWISCHENSTAND${pages.length > 1 ? ` ${i + 1}/${pages.length}` : ""}`, sub: `nach Spieltag ${p.day_no} · ${dayShort(p.day)}`, groups, note: "Live-Ergebnisse auf" }));
   }
   if (post.kind === "results") {
     const pages = paginate(p.groups, avail);
-    const out = pages.map((groups, i) => ({ kicker: `Endergebnis${pages.length > 1 ? ` ${i + 1}/${pages.length}` : ""}`, sub: `${p.t.tier} · ${fmtDays(p.t.days)}`, groups, note: p.participants ? `${p.participants} Teilnehmer · alle Ergebnisse auf` : "Alle Ergebnisse auf" }));
-    if (p.ranking?.groups?.some((g) => g.rows.length)) out.push({ kicker: `Tour-Rangliste ${p.ranking.season}`, sub: `Stand nach ${p.t.name}`, groups: p.ranking.groups, note: "Komplette Rangliste auf", ranking: true });
+    const out = pages.map((groups, i) => ({ label: `ENDERGEBNIS${pages.length > 1 ? ` ${i + 1}/${pages.length}` : ""}`, sub: `${p.t.tier} · ${fmtDays(p.t.days)}`, groups, note: p.participants ? `${p.participants} Teilnehmer · alle Ergebnisse auf` : "Alle Ergebnisse auf" }));
+    if (p.ranking?.groups?.some((g) => g.rows.length)) out.push({ label: `TOUR-RANGLISTE ${p.ranking.season}`, sub: `Stand nach ${p.t.name}`, groups: p.ranking.groups, note: "Komplette Rangliste auf" });
     return out.slice(0, 10);
   }
   return [null];
 }
 
 // ------------------------------------------------------------------ Service-Post (von Hand)
-function drawService(ctx, p) {
-  const th = THEME.standard;
-  background(ctx, th);
-  pill(ctx, "SERVICE-INFO", PAD, PAD, { fill: th.accent });
-  let y = PAD + 110;
-  const f = fitBlock(ctx, p.title, W - 2 * PAD, 74, 2);
-  f.lines.forEach((l) => { y += f.size * 1.1; text(ctx, l, PAD, y, { size: f.size, weight: 900 }); });
-  if (p.subtitle) { y += 52; text(ctx, p.subtitle, PAD, y, { size: 30, color: BASE.muted, maxW: W - 2 * PAD }); }
+function drawService(ctx, p, imgs) {
+  background(ctx, seedOf(p));
+  let y = banner(ctx, imgs.banner, null);
+  kicker(ctx, "SERVICE-INFO", PAD, y + 4);
+  y += 70;
+  const f = fitHead(ctx, p.title, W - 2 * PAD, 72, 2);
+  f.lines.forEach((l) => { y += f.size * 1.02; chrome(ctx, l, PAD, y, { size: f.size }); });
+  if (p.subtitle) { y += 48; text(ctx, p.subtitle, PAD, y, { size: 30, color: C.muted, maxW: W - 2 * PAD }); }
   const blocks = String(p.body ?? "").split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).map((b) => {
     const important = b.startsWith("!");
     return { important, rows: (important ? b.slice(1).trim() : b).split("\n").map((l) => l.trim()).filter(Boolean) };
   });
-  const top = y + 50, bottom = H - 130, innerW = W - 2 * PAD - 64;
+  const top = y + 40, bottom = H - 120, innerW = W - 2 * PAD - 70;
   const layout = (size) => {
-    ctx.font = `400 ${size}px ${BODY}`;
+    setFont(ctx, size, 400, BODY);
     const lh = Math.round(size * 1.35);
     let h = 0;
     const out = blocks.map((b) => {
@@ -329,33 +455,32 @@ function drawService(ctx, p) {
         return wrapWords(ctx, r.replace(/^[•\-–]\s*/, ""), innerW - (bullet ? 36 : 0)).map((l, i) => ({ text: l, bullet: bullet && i === 0, indent: bullet }));
       });
       const bh = lines.length * lh + 52;
-      h += bh + 22;
+      h += bh + 20;
       return { ...b, lines, bh };
     });
-    return { out, h: h - 22, lh };
+    return { out, h: h - 20, lh };
   };
   let size = 36, L = layout(size);
   while (size > 20 && L.h > bottom - top) { size -= 1; L = layout(size); }
   y = top;
   for (const b of L.out) {
-    box(ctx, PAD, y, W - 2 * PAD, b.bh, 24, b.important ? th.soft : BASE.card);
-    if (b.important) { ctx.fillStyle = th.accent; rr(ctx, PAD, y, 8, b.bh, 4); ctx.fill(); }
+    panel(ctx, PAD, y, W - 2 * PAD, b.bh, { accent: b.important ? C.red : C.navy, fill: b.important ? "rgba(120,16,20,0.45)" : C.glass });
     let ly = y + 26 + size;
     for (const l of b.lines) {
-      if (l.bullet) { ctx.fillStyle = th.accent; ctx.beginPath(); ctx.arc(PAD + 42, ly - size * 0.33, size * 0.16, 0, Math.PI * 2); ctx.fill(); }
-      text(ctx, l.text, PAD + 32 + (l.indent ? 36 : 0), ly, { size, weight: b.important ? 700 : 400 });
+      if (l.bullet) { ctx.fillStyle = C.teal; ctx.beginPath(); ctx.arc(PAD + 46, ly - size * 0.33, size * 0.16, 0, Math.PI * 2); ctx.fill(); }
+      text(ctx, l.text, PAD + 36 + (l.indent ? 36 : 0), ly, { size, weight: b.important ? 700 : 400 });
       ly += L.lh;
     }
-    y += b.bh + 22;
+    y += b.bh + 20;
   }
-  footer(ctx, th, "Turniere außerhalb der Saison");
+  footer(ctx, "Turniere außerhalb der Saison");
 }
 
 // ------------------------------------------------------------------ Ausgabe
 const toJpeg = (cv) => new Promise((res, rej) => { try { cv.toBlob((b) => (b ? res(b) : rej(new Error("leer"))), "image/jpeg", 0.9); } catch (e) { rej(e); } });
 
 async function fonts() {
-  await Promise.all([document.fonts?.load(`900 70px Inter`), document.fonts?.load(`700 30px Inter`), document.fonts?.load(`400 24px Inter`)].filter(Boolean)).catch(() => {});
+  await Promise.all([document.fonts?.load(`italic 900 70px "Exo 2"`), document.fonts?.load(`italic 800 30px "Exo 2"`), document.fonts?.load(`700 30px Inter`), document.fonts?.load(`400 24px Inter`)].filter(Boolean)).catch(() => {});
 }
 
 function drawPage(ctx, post, page, imgs) {
@@ -363,7 +488,7 @@ function drawPage(ctx, post, page, imgs) {
   switch (post.kind) {
     case "new": return drawNew(ctx, p, imgs);
     case "live": return drawLive(ctx, p, imgs);
-    case "service": return drawService(ctx, p);
+    case "service": return drawService(ctx, p, imgs);
     default: return drawGroupsPage(ctx, p, imgs, page);
   }
 }
@@ -371,21 +496,20 @@ function drawPage(ctx, post, page, imgs) {
 /** alle Bilder eines Beitrags als JPEG-Blobs (Zwischenstand/Ergebnis ggf. mehrere → Karussell) */
 export async function renderSocialImages(post) {
   await fonts();
-  const urls = [post.payload?.t?.logo].filter(Boolean);
-  const loaded = await Promise.all(urls.map(loadImage));
-  const imgs = new Map(urls.map((u, i) => [u, loaded[i]]));
-  // Kopfhöhe einmal messen (Turniername ein- oder zweizeilig, mit/ohne Logo), damit die Gruppen passen
+  const brand = post.payload?.t?.brand ?? post.payload?.brand ?? {};
+  const [bannerImg, badgeImg] = await Promise.all([loadImage(brand.banner), loadImage(brand.badge)]);
+  const imgs = { banner: bannerImg, badge: badgeImg ? cutout(badgeImg) : null };
   const probe = document.createElement("canvas").getContext("2d");
-  const headerY = post.payload?.t ? header(probe, themeOf(post.payload), post.payload, imgs, "x", "x") : 0;
+  const headerY = post.payload?.t && ["standings", "results"].includes(post.kind) ? groupsHeader(probe, post.payload, imgs, "X", "x") : 0;
   const out = [];
   for (const page of pagesFor(post, headerY)) {
     const draw = (withImgs) => {
       const cv = document.createElement("canvas");
       cv.width = W; cv.height = H;
-      drawPage(cv.getContext("2d"), post, page, withImgs ? imgs : new Map());
+      drawPage(cv.getContext("2d"), post, page, withImgs ? imgs : {});
       return cv;
     };
-    // Logo ohne CORS-Freigabe „verschmutzt“ das Canvas → dann ohne Logo
+    // Bild ohne CORS-Freigabe „verschmutzt“ das Canvas → dann ohne Bilder
     try { out.push(await toJpeg(draw(true))); } catch { out.push(await toJpeg(draw(false))); }
   }
   return out;

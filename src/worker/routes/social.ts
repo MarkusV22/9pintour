@@ -145,7 +145,7 @@ social.put("/admin/social/posts/:id", async (c) => {
   let payload = p.payload, title = p.title;
   if (p.kind === "service" && b.service) {
     const f = serviceFields(b.service);
-    payload = JSON.stringify({ t: null, ...f });
+    payload = JSON.stringify({ ...JSON.parse(p.payload), ...f });
     title = `Service: ${f.title}`.slice(0, 120);
     if (payload !== p.payload) await c.env.DB.prepare("DELETE FROM social_media WHERE post_id = ?").bind(p.id).run();
   }

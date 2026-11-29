@@ -91,7 +91,10 @@ export function tournamentDays(t: { date: string | null; end_date: string | null
 }
 
 // ------------------------------------------------------------------ Inhalte
+/** Markenbilder (absolute Adressen): Banner, Tour-Logo, Abzeichen der Kategorie bzw. 9PinFuture */
+export interface Brand { banner: string | null; tour: string | null; badge: string | null }
 export interface TournamentRef {
+  brand?: Brand;
   id: string; name: string; series: "standard" | "future"; tier: string; category: string | null; location: string | null;
   logo: string | null; days: string[]; link: string;
 }
@@ -101,7 +104,7 @@ export interface NewPayload { t: TournamentRef; format: string; registration: "o
 export interface LivePayload { t: TournamentRef; day: string; first_start: string | null; teams: number; starters: number; livestream: string | null; venues: string[] }
 export interface StandingsPayload { t: TournamentRef; day: string; day_no: number; groups: Group[] }
 export interface ResultsPayload { t: TournamentRef; groups: Group[]; participants: number; ranking: { season: string; groups: Group[] } | null }
-export interface ServicePayload { t: null; title: string; subtitle: string; body: string }
+export interface ServicePayload { t: null; brand?: Brand; title: string; subtitle: string; body: string }
 
 export const HASHTAGS_TOUR = "#9PinTour #Sportkegeln #Kegeln #Kegelsport #Kegelturnier";
 export const HASHTAGS_FUTURE = "#9PinFuture #9PinTour #Nachwuchs #Sportkegeln #Kegeln #Kegelsport";
