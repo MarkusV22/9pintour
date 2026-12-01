@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { usePlayerMap } from '@/lib/usePlayerMap';
-import { getPoints, getTierStyle } from '@/lib/tournamentPoints';
+import { getPoints, getTierStyle, getTierLabel } from '@/lib/tournamentPoints';
 import { avg } from '@/components/PlayerStatsPanel';
 import { useSeasons } from '@/lib/useSeason';
 import PlayerOverallStats from '@/components/PlayerOverallStats';
+import ShareImageButton from '@/components/ShareImageButton';
+import { renderPlacementCard, renderProfileCard } from '@/lib/socialImages';
+import { useShareBrand } from '@/lib/shareBrand';
+import { api } from '@/api/base44Client';
 
 function parseVAF(notesStr) {
   try {
@@ -47,6 +51,14 @@ export default function PlayerStats({ playerId: playerIdProp, embedded = false }
 
   const seriesFilter = urlParams.get('series');
   const isFuture = seriesFilter === 'future';
+  const brandFor = useShareBrand();
+  // Ranglistenplatz für die Teilen-Karte „Spielerprofil“
+  const { data: rankingData } = useQuery({
+    queryKey: ['ranking-share', isFuture],
+    queryFn: () => api(isFuture ? '/ranking/future' : '/ranking'),
+    enabled: !!playerId,
+    staleTime: 5 * 60 * 1000,
+  });
   // Auch laufende/geplante Turniere anzeigen, sobald Scores eingetragen sind –
   // nicht erst, wenn das Turnier abgeschlossen ist. (Turniere ohne Score werden
   // weiter unten über .filter(Boolean) automatisch ausgeblendet.)
@@ -169,6 +181,26 @@ export default function PlayerStats({ playerId: playerIdProp, embedded = false }
   const allTimeAvgScore = avg(allTimePlayerScores.map(s => s.score));
   const avgPosition = tournamentStats.length > 0 ? avg(tournamentStats.map(s => s.position).filter(p => p != null)) : null;
 
+  // ---- Teilen-Karten
+  const fmtDate = (d) => (d ? format(new Date(d), 'dd.MM.yyyy') : '');
+  const rankRow = (() => {
+    if (!rankingData || !playerId) return null;
+    const rows = isFuture ? (rankingData.groups ?? []).flatMap((g) => g.rows ?? []) : [...(rankingData.herren ?? []), ...(rankingData.damen ?? [])];
+    return rows.find((r) => r.player_id === playerId) ?? null;
+  })();
+  const shareText = (extra) => `${extra} 👉 ${window.location.origin}/stats?id=${playerId}${isFuture ? '&series=future' : ''}`;
+  const makeProfile = () => renderProfileCard({
+    player: playerName, club: player?.club, number: player?.number, season: activeSeason?.name, future: isFuture,
+    rank: rankRow?.rank, points: rankRow?.points ?? totalPoints, tournaments: tournamentStats.length,
+    best_score: tournamentStats.length ? Math.max(...tournamentStats.map((x) => x.bestScore)) : null,
+    avg_score: allTimeAvgScore, best_position: tournamentStats.length ? Math.min(...tournamentStats.map((x) => x.position).filter(Boolean)) : null,
+  }, { ...brandFor(null, { future: isFuture }), photo: player?.photo_url });
+  const makePlacement = (st) => renderPlacementCard({
+    player: playerName, club: player?.club, tournament: st.tournament.name, tier: getTierLabel(st.tournament), date: fmtDate(st.tournament.date),
+    position: st.position, total: st.totalPlayers, group: st.category, score: st.bestScore, points: st.points,
+    voll: st.totalVoll, abr: st.totalAbraeumen, feh: st.totalFehlwurf, future: isFuture,
+  }, brandFor(st.tournament));
+
   if (!playerId) {
     return (
       <div className="p-8 max-w-3xl">
@@ -206,6 +238,11 @@ export default function PlayerStats({ playerId: playerIdProp, embedded = false }
               <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded font-bold">#{player.number}</span>
             )}
           </div>
+          {playerName && (
+            <ShareImageButton className="ml-auto shrink-0" label="Profil teilen" make={makeProfile}
+              filename={`9pintour_${String(playerName).replace(/\W+/g, '_')}.jpg`} title={`${playerName} – 9-Pin Tour`}
+              text={shareText(`Mein Spielerprofil auf der 9-Pin Tour`)} />
+          )}
         </div>
       </div>
 
@@ -265,6 +302,9 @@ export default function PlayerStats({ playerId: playerIdProp, embedded = false }
                      </p>
                    </div>
                    <div className="flex items-center gap-2">
+                     <ShareImageButton size="sm" variant="ghost" label="Teilen" make={() => makePlacement(s)}
+                       filename={`9pintour_platz_${s.position}_${String(s.tournament.name).replace(/\W+/g, '_')}.jpg`} title={`${playerName}: Platz ${s.position} – ${s.tournament.name}`}
+                       text={`Platz ${s.position} beim ${s.tournament.name} 🎳 👉 ${window.location.origin}/tournaments/${s.tournament.id}`} />
                      <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${getTierStyle(s.tier)}`}>{s.tier}</span>
                      <span className={`font-bold text-lg ${isBest ? 'text-amber-500' : 'text-foreground'}`}>
                        {s.points} {isBest && '★'}

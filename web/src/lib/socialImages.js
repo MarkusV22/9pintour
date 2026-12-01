@@ -7,7 +7,8 @@ import "@fontsource/inter/700.css";
 import "@fontsource/exo-2/800-italic.css";
 import "@fontsource/exo-2/900-italic.css";
 
-const W = 1080, H = 1350, PAD = 60;
+const W = 1080, PAD = 60;
+let H = 1350; // Beiträge 4:5; Teilen-Karten (Story) 9:16 → 1920
 const BODY = "Inter, sans-serif";
 const HEAD = '"Exo 2", sans-serif';
 const C = {
@@ -565,14 +566,126 @@ export async function renderSocialImages(post) {
   return out;
 }
 
-export async function shareOrDownload(blob, filename, title) {
+// ------------------------------------------------------------------ Teilen-Karten (Story 1080 × 1920) für Spieler
+const STORY_H = 1920;
+async function brandImages(brand) {
+  const [b, g, p] = await Promise.all([loadImage(brand?.banner), loadImage(brand?.badge), loadImage(brand?.photo)]);
+  return { banner: b, badge: g ? cutout(g) : null, photo: p };
+}
+async function renderStory(draw) {
+  await fonts();
+  H = STORY_H;
+  try {
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    draw(cv.getContext("2d"));
+    return await toJpeg(cv);
+  } finally { H = 1350; }
+}
+/** großer Stat-Block: Wert in Chrom, Beschriftung darunter */
+function statTile(ctx, x, y, w, h, label, value, accent) {
+  panel(ctx, x, y, w, h, { accent });
+  chrome(ctx, value, x + w / 2, y + h / 2 + 18, { size: 64, align: "center", maxW: w - 40 });
+  text(ctx, label.toUpperCase(), x + w / 2, y + h - 26, { size: 20, weight: 700, color: C.teal, align: "center", maxW: w - 30 });
+}
+function circlePhoto(ctx, img, cx, cy, r, name) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath();
+  ctx.fillStyle = "#102229"; ctx.fill(); ctx.clip();
+  if (img) {
+    const s = Math.max((2 * r) / img.width, (2 * r) / img.height);
+    ctx.drawImage(img, cx - (img.width * s) / 2, cy - r, img.width * s, img.height * s);
+  } else {
+    const ini = String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+    chrome(ctx, ini, cx, cy + r * 0.28, { size: Math.round(r * 0.8), align: "center" });
+  }
+  ctx.restore();
+  ctx.lineWidth = 8; ctx.strokeStyle = metalGrad(ctx, cx - r, cy - r, cx + r, cy + r); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+}
+
+/**
+ * „Meine Platzierung“ – d: { player, club, tournament, tier, date, position, total, group, score, points, voll, abr, feh, future }
+ * brand: { banner, badge }
+ */
+export async function renderPlacementCard(d, brand) {
+  const imgs = await brandImages(brand);
+  return renderStory((ctx) => {
+    background(ctx, [...String(d.tournament)].length * 13 + d.position);
+    let y = banner(ctx, imgs.banner, null);
+    kicker(ctx, "MEINE PLATZIERUNG", W / 2, y + 4, { align: "center" });
+    y += 76;
+    if (drawLogo(ctx, imgs.badge, W / 2, y + 120, 240)) y += 250;
+    const f = fitHead(ctx, d.tournament, W - 2 * PAD, 70, 2);
+    f.lines.forEach((l) => { y += f.size * 1.02; chrome(ctx, l, W / 2, y, { size: f.size, align: "center" }); });
+    y += 44;
+    text(ctx, [d.tier, d.date].filter(Boolean).join(" · "), W / 2, y, { size: 28, color: C.muted, align: "center", maxW: W - 2 * PAD });
+    // große Platzierung in Gold/Silber/Bronze
+    y += 300;
+    chrome(ctx, `${d.position}.`, W / 2, y, { size: 300, align: "center", metal: MEDALS[d.position - 1] ?? METAL.chrome });
+    y += 70;
+    text(ctx, `PLATZ${d.total ? ` VON ${d.total}` : ""}${d.group ? ` · ${String(d.group).toUpperCase()}` : ""}`, W / 2, y, { size: 34, weight: 900, font: HEAD, color: C.teal, align: "center" });
+    y += 110;
+    chrome(ctx, d.player, W / 2, y, { size: 66, align: "center", maxW: W - 2 * PAD });
+    if (d.club) { y += 52; text(ctx, d.club, W / 2, y, { size: 30, color: C.muted, align: "center", maxW: W - 2 * PAD }); }
+    y += 60;
+    const tw = (W - 2 * PAD - 24) / 2, th = 170;
+    const tiles = [
+      ["Kegel", d.score != null ? String(d.score) : "–", C.red],
+      [d.future ? "Future-Punkte" : "Tour-Punkte", d.points ? `+${d.points}` : "0", C.navy],
+      ["Volle / Abräumen", d.voll != null && d.abr != null ? `${d.voll} / ${d.abr}` : "–", C.navy],
+      ["Fehlwürfe", d.feh != null ? String(d.feh) : "–", C.red],
+    ];
+    y = Math.min(y, H - 130 - 2 * th - 24);
+    tiles.forEach(([l, v, a], i) => statTile(ctx, PAD + (i % 2) * (tw + 24), y + Math.floor(i / 2) * (th + 24), tw, th, l, v, a));
+    footer(ctx, "Alle Ergebnisse auf");
+  });
+}
+
+/**
+ * „Spielerprofil“ – d: { player, club, number, season, rank, points, tournaments, best_score, avg_score, best_position, future }
+ * brand: { banner, badge, photo }
+ */
+export async function renderProfileCard(d, brand) {
+  const imgs = await brandImages(brand);
+  return renderStory((ctx) => {
+    background(ctx, [...String(d.player)].length * 17);
+    let y = banner(ctx, imgs.banner, null);
+    kicker(ctx, d.future ? "9PINFUTURE · SPIELERPROFIL" : "SPIELERPROFIL", W / 2, y + 4, { align: "center" });
+    y += 86;
+    circlePhoto(ctx, imgs.photo, W / 2, y + 190, 190, d.player);
+    if (imgs.badge) drawLogo(ctx, imgs.badge, W / 2 + 200, y + 330, 150);
+    y += 400;
+    y += 80;
+    chrome(ctx, d.player, W / 2, y, { size: 84, align: "center", maxW: W - 2 * PAD });
+    y += 56;
+    text(ctx, [d.club, d.number ? `#${d.number}` : null].filter(Boolean).join(" · "), W / 2, y, { size: 32, color: C.muted, align: "center", maxW: W - 2 * PAD });
+    y += 70;
+    if (d.season) { text(ctx, `SAISON ${d.season}`.toUpperCase(), W / 2, y, { size: 28, weight: 900, font: HEAD, color: C.teal, align: "center" }); y += 40; }
+    const tiles = [
+      [d.future ? "Future-Rangliste" : "Tour-Rangliste", d.rank ? `${d.rank}.` : "–", C.red],
+      [d.future ? "Punkte" : "Tour-Punkte", String(d.points ?? 0), C.navy],
+      ["Turniere", String(d.tournaments ?? 0), C.navy],
+      ["Bestes Ergebnis", d.best_score ? `${d.best_score}` : "–", C.red],
+      ["Ø Kegel", d.avg_score ? `${Math.round(d.avg_score)}` : "–", C.red],
+      ["Beste Platzierung", d.best_position ? `${d.best_position}.` : "–", C.navy],
+    ];
+    const tw = (W - 2 * PAD - 24) / 2, th = 170, gap = 24;
+    y += Math.max(10, (H - 130 - y - 3 * th - 2 * gap) / 2);
+    tiles.forEach(([l, v, a], i) => statTile(ctx, PAD + (i % 2) * (tw + gap), y + Math.floor(i / 2) * (th + gap), tw, th, l, v, a));
+    footer(ctx, "Turniere, Ranglisten & Profile auf");
+  });
+}
+
+/** Bild teilen (Handy: Teilen-Menü mit WhatsApp/Instagram …), sonst herunterladen. Liefert "geteilt" | "heruntergeladen" | "abgebrochen". */
+export async function shareOrDownload(blob, filename, title, text) {
   const file = new File([blob], filename, { type: "image/jpeg" });
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title }); return; } catch (e) { if (e?.name === "AbortError") return; }
+    try { await navigator.share({ files: [file], title, ...(text ? { text } : {}) }); return "geteilt"; } catch (e) { if (e?.name === "AbortError") return "abgebrochen"; }
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return "heruntergeladen";
 }

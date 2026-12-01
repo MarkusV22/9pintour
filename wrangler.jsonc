@@ -10,8 +10,10 @@
   // Frontend (Vite-Build) wird vom selben Worker ausgeliefert; unbekannte Pfade → index.html
   "assets": {
     "directory": "./web/dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    // Startseite, Turniere und Spielerprofile laufen über den Worker → Link-Vorschau (og:title, og:image) für WhatsApp/Facebook
+    "run_worker_first": ["/api/*", "/", "/tournaments/*", "/stats"]
   },
   "d1_databases": [
     {

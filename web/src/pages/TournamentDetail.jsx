@@ -19,6 +19,7 @@ import TournamentEditDialog from '@/components/TournamentEditDialog';
 import SchedulePlanner from '@/components/SchedulePlanner';
 import Zwischenstand from '@/components/Zwischenstand';
 import ErgebnisseTab from '@/components/ErgebnisseTab';
+import MyPlacementShare from '@/components/MyPlacementShare';
 import PunktevergabeTab from '@/components/PunktevergabeTab';
 import FinalGroupPhase from '@/components/final/FinalGroupPhase';
 import FinalBracket from '@/components/final/FinalBracket';
@@ -779,6 +780,8 @@ export default function TournamentDetail() {
               </button>
             ))}
           </div>
+
+          {isFinished && !isFinalTournament && <div className="mb-4"><MyPlacementShare tournament={tournament} /></div>}
 
           {/* Tab: Startplan (Final Tournament) */}
           {activeTab === 'Startplan' && isFinalTournament && (

@@ -3,6 +3,7 @@ import type { Context } from "hono";
 export interface Env {
   DB: D1Database;
   MEDIA?: R2Bucket;                  // Turnierlogos, Spielerfotos, PDF-Logos
+  ASSETS?: Fetcher;                  // Frontend (für Link-Vorschauen: index.html mit Open-Graph-Angaben)
   BROWSER?: Fetcher;                 // Cloudflare Browser Rendering (Social-Media-Agent zeichnet die Bilder)
   APP_URL: string;
   EMAILS_ENABLED: string;            // Newsletter/Bestätigungs-Mails (vorerst "false"); Konto-Mails immer

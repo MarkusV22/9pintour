@@ -9,6 +9,7 @@ import { usePlayerMap } from '@/lib/usePlayerMap';
 import { useSeasons } from '@/lib/useSeason';
 import NewsletterSignup from '@/components/NewsletterSignup';
 import DiscordCard from '@/components/DiscordCard';
+import FantasyPromoCard from '@/components/FantasyPromoCard';
 import AdBanner from '@/components/AdBanner';
 import { useNewsletterEnabled } from '@/lib/useNewsletterEnabled';
 import { useState, useEffect } from 'react';
@@ -322,8 +323,9 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Discord Hinweis */}
-      <div className="mt-6 md:mt-8 max-w-md">
+      {/* 9pinfantasy + Discord */}
+      <div className="mt-6 md:mt-8 max-w-2xl space-y-3">
+        <FantasyPromoCard />
         <DiscordCard />
       </div>
     </div>

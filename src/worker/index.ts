@@ -14,6 +14,7 @@ import setup from "./routes/setup";
 import media from "./routes/media";
 import social from "./routes/social";
 import { runSocialStep } from "./services/social";
+import { ogPage } from "./og";
 import type { Env } from "./env";
 
 export type { Env } from "./env";
@@ -53,4 +54,14 @@ const scheduled: ExportedHandlerScheduledHandler<Env> = async (_event, env, ctx)
   ctx.waitUntil(runSocialStep(env).then((r) => { if (r.action !== "nothing" && r.action !== "disabled") console.log("social", r); }).catch((e) => console.error("social", e)));
 };
 
-export default Object.assign(app, { scheduled });
+/** Seiten (nicht /api): index.html mit Link-Vorschau (Open Graph) – siehe og.ts und run_worker_first in wrangler.jsonc */
+const honoFetch = app.fetch.bind(app);
+const fetch = async (req: Request, env: Env, ctx: ExecutionContext) => {
+  if (!new URL(req.url).pathname.startsWith("/api/")) {
+    const page = await ogPage(req, env).catch((e) => { console.error("og", e); return null; });
+    if (page) return page;
+  }
+  return honoFetch(req, env, ctx);
+};
+
+export default Object.assign(app, { fetch, scheduled });
