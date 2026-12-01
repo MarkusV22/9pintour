@@ -6,7 +6,8 @@ Postet die 9-Pin Tour und 9PinFuture **vollautomatisch** – gleicher Aufbau und
 
 | Beitrag | wann | Bilder |
 |---|---|---|
-| **Neues Turnier** | 30 Min. nach dem Anlegen (Zeit für Logo/Text) | Ankündigung: Logo, Name, Kategorie, Datum, Ort, Format, Anmeldung |
+| **Neues Turnier** | 30 Min. nach dem Anlegen (Zeit für Logo/Text) | Ankündigung: Abzeichen, Name, Kategorie, Datum, Ort, Format, freie Startplätze |
+| **Erinnerung** | 14–7 Tage vor dem ersten Spieltag, ab 10:00 (nicht, wenn erst vor < 2 Tagen angelegt) | Countdown „Noch X Tage“ + freie Startplätze, Aufruf zur Anmeldung (ausgebucht/Einladung angepasst) |
 | **Turnierstart** | am ersten Spieltag ab 08:00 | „Heute live“: erster Start, Mannschaften/Starter, Livestream |
 | **Zwischenstand** | nach jedem Spieltag außer dem letzten, ab 21:30 – nur wenn an dem Tag Ergebnisse eingetragen wurden | Top 5 Herren/Damen (Future: Top 3 je Altersklasse) |
 | **Endergebnis** | 15 Min. nach „Turnier abschließen“ | Top 5 Herren/Damen mit Kegel und Tour-Punkten + Tour-Rangliste (Future: Top 3 je Altersklasse/Geschlecht, mehrere Bilder) |
