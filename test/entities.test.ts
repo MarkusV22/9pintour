@@ -168,3 +168,18 @@ describe("Bilder von Base44 übernehmen", () => {
     } finally { globalThis.fetch = realFetch; }
   });
 });
+
+describe("Admin: Konten", () => {
+  it("nur Admin; zeigt Anmeldeart und verknüpfte Spieler", async () => {
+    const u = await login("anna@x.at");
+    expect((await req("/api/admin/accounts", { cookie: u })).status).toBe(403);
+    insert("players", { id: "p3", name: "Ohne Konto", category: "Herren", user_email: "weg@x.at", created_at: NOW, updated_at: NOW });
+    const a = await login("admin@x.at", "admin");
+    const r = await json(await req("/api/admin/accounts", { cookie: a }));
+    const anna = r.accounts.find((x: any) => x.email === "anna@x.at");
+    expect(anna).toMatchObject({ has_password: true, has_google: false });
+    expect(anna.players.map((p: any) => p.name)).toEqual(["Anna A"]);
+    expect(anna.password_hash).toBeUndefined();
+    expect(r.orphan_links).toEqual([{ id: "p3", name: "Ohne Konto", email: "weg@x.at" }]);
+  });
+});

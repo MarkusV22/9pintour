@@ -7,10 +7,11 @@ import { Sparkles } from 'lucide-react';
 import NewPlayersBanner from '@/components/NewPlayersBanner';
 import {
   Users, Settings, ClipboardList, BarChart2, FileImage, Mail,
-  CreditCard, GitMerge, Shield, Trash2, FileText, CalendarDays, History, Megaphone, SearchCheck, Share2
+  CreditCard, GitMerge, Shield, Trash2, FileText, CalendarDays, History, Megaphone, SearchCheck, Share2, UserCog
 } from 'lucide-react';
 
 const tools = [
+  { to: '/konten', icon: UserCog, label: 'Konten', desc: 'Registrierte Nutzer, E-Mail, verknüpfter Spieler', adminOnly: true },
   { to: '/umzugs-mail', icon: Mail, label: 'Umzugs-Mail', desc: 'Passwort-Links an alle Nutzer nach dem Umzug' },
   { to: '/social-media', icon: Share2, label: 'Social Media', desc: 'Agent: neue, laufende & beendete Turniere auf Facebook, Instagram, Discord', adminOnly: true },
   { to: '/datenpruefung', icon: SearchCheck, label: 'Datenprüfung', desc: 'Doppelte Wertungen, Duplikate, Abweichungen bei Neuberechnung' },

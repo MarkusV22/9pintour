@@ -315,4 +315,26 @@ auth.post("/admin/migration-mail", requireAdmin, async (c) => {
   return c.json({ sent: results.length, pending: rest?.n ?? 0, recipients: results.map((u) => u.email) });
 });
 
+// ---- Admin: registrierte Konten mit Anmeldeart und verknüpften Spielern
+auth.get("/admin/accounts", requireAdmin, async (c) => {
+  const { results: users } = await c.env.DB.prepare(
+    `SELECT u.id, u.email, u.full_name, u.role, u.created_at,
+            (u.password_hash IS NOT NULL) AS has_password, (u.google_sub IS NOT NULL) AS has_google,
+            (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id) AS last_login
+       FROM users u ORDER BY u.created_at DESC`,
+  ).all<Record<string, unknown>>();
+  const { results: players } = await c.env.DB.prepare(
+    "SELECT id, name, number, category, club, lower(user_email) AS user_email FROM players WHERE user_email IS NOT NULL AND user_email != '' ORDER BY name",
+  ).all<{ id: string; name: string; number: number | null; category: string; club: string | null; user_email: string }>();
+  const byEmail = new Map<string, typeof players>();
+  for (const p of players) byEmail.set(p.user_email, [...(byEmail.get(p.user_email) ?? []), p]);
+  const known = new Set(users.map((u) => String(u.email).toLowerCase()));
+  return c.json({
+    accounts: users.map((u) => ({ ...u, has_password: !!u.has_password, has_google: !!u.has_google,
+      players: (byEmail.get(String(u.email).toLowerCase()) ?? []).map(({ user_email: _e, ...p }) => p) })),
+    // Spieler, die auf eine E-Mail ohne Konto verweisen
+    orphan_links: players.filter((p) => !known.has(p.user_email)).map((p) => ({ id: p.id, name: p.name, email: p.user_email })),
+  });
+});
+
 export default auth;
