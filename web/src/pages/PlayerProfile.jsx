@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Upload, CheckCircle2, User, LogIn, Pencil, Hash, Search, Link2, UserPlus, AlertCircle, LogOut, Mail, Lock, Eye, EyeOff, Phone, MessageCircle, CreditCard, FileText, Music, BarChart2 } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import TourCard from '@/components/TourCard';
 import PlayerStats from '@/pages/PlayerStats';
 
@@ -31,6 +32,11 @@ function calcAgeClass(birthDateStr) {
 
 export default function PlayerProfile() {
   const { user, isAuthenticated, isLoadingAuth } = useAuth();
+  // ?zurueck=/tournaments/… – nach dem Verknüpfen zurück zum Turnier (z. B. für die Startplatz-Anmeldung)
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const zurueckRaw = searchParams.get('zurueck');
+  const zurueck = zurueckRaw && zurueckRaw.startsWith('/') && !zurueckRaw.startsWith('//') ? zurueckRaw : null;
   const queryClient = useQueryClient();
   const fileRef = useRef(null);
 
@@ -113,6 +119,11 @@ export default function PlayerProfile() {
       }
     }
   }, [myProfile, user, loadingProfile]);
+
+  // Profil verknüpft und Datenschutz bestätigt → direkt zurück zum Turnier
+  useEffect(() => {
+    if (zurueck && myProfile && myProfile.privacy_accepted) navigate(zurueck, { replace: true });
+  }, [zurueck, myProfile, navigate]);
 
   const nextNumber = () => {
     const nums = allPlayers
@@ -484,6 +495,13 @@ export default function PlayerProfile() {
         <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">Mein Profil</h1>
         <p className="text-muted-foreground mt-1 text-sm">Bearbeite deine Spielerdaten</p>
       </div>
+
+      {zurueck && myProfile && (
+        <div className="flex items-center justify-between gap-3 bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm text-green-800">
+          <span>{myProfile.privacy_accepted ? 'Dein Spielerprofil ist verknüpft.' : 'Profil verknüpft – bitte unten noch die Datenschutzerklärung bestätigen.'}</span>
+          <Link to={zurueck} className="font-semibold whitespace-nowrap hover:underline">Zurück zum Turnier →</Link>
+        </div>
+      )}
 
       {/* Tab switcher */}
       <div className="flex rounded-xl border border-border overflow-hidden">

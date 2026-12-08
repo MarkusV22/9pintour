@@ -291,6 +291,15 @@ export default function TournamentDetail() {
   // Spieler können sich nicht selbst in freie Startplätze einbuchen.
   const canScheduleOwn = canAddTeam && !canEdit && !isInvitation;
   const userTeamIds = teams.filter(t => t.created_by_id === user?.id).map(t => t.id);
+  // Startplatz-Anmeldung nur mit Konto + verknüpftem Spielerprofil → Hinweis anzeigen
+  const { data: myPlayer, isLoading: loadingMyPlayer } = useQuery({
+    queryKey: ['my-profile', user?.email],
+    queryFn: () => base44.entities.Player.filter({ user_email: user.email }),
+    select: (data) => data[0] || null,
+    enabled: !!user?.email,
+  });
+  const registrationOpen = !!tournament && !isFinished && !isSeasonClosed && !isInvitation && !isFinalTournament && !isOwner;
+  const profileReturn = `/player-profile?zurueck=${encodeURIComponent(`/tournaments/${id}`)}`;
   // Future-Turniere nutzen Einzelstarter (Spieler im Schedule ohne Team). Tabs/Inhalte
   // dürfen daher nicht ausschließlich an teams.length geknüpft sein.
   const hasScheduledPlayers = schedules.some(s => s.player_id && !s.is_placeholder && !s.team_id);
@@ -786,6 +795,29 @@ export default function TournamentDetail() {
           {/* Tab: Startplan (Final Tournament) */}
           {activeTab === 'Startplan' && isFinalTournament && (
             <FinalStartplan tournament={tournament} scores={scores} canSeePhone={isOwner} />
+          )}
+          {/* Hinweis: Anmeldung nur mit Konto und verknüpftem Spielerprofil */}
+          {activeTab === 'Startplan' && registrationOpen && !isAuthenticated && (
+            <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between bg-primary/5 border border-primary/20 rounded-2xl px-5 py-4">
+              <div className="text-sm">
+                <p className="font-semibold text-foreground">Startplatz buchen? Bitte zuerst anmelden.</p>
+                <p className="text-muted-foreground mt-0.5">Startplätze können nur mit einem Konto vergeben werden. Melde dich an oder registriere dich kostenlos und verknüpfe dein Spielerprofil – danach kommst du direkt hierher zurück und kannst dich eintragen.</p>
+              </div>
+              <Button onClick={() => { window.location.href = `/login?redirect=${encodeURIComponent(profileReturn)}`; }} className="gap-2 flex-shrink-0">
+                <LogIn className="w-4 h-4" /> Anmelden / Registrieren
+              </Button>
+            </div>
+          )}
+          {activeTab === 'Startplan' && registrationOpen && isAuthenticated && !loadingMyPlayer && !myPlayer && (
+            <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between bg-amber-50 border border-amber-200 rounded-2xl px-5 py-4">
+              <div className="text-sm text-amber-900">
+                <p className="font-semibold">Dein Konto ist noch mit keinem Spielerprofil verbunden.</p>
+                <p className="mt-0.5">Verknüpfe dein Spielerprofil (oder lege eines an), damit dir Startplätze und Ergebnisse zugeordnet werden.</p>
+              </div>
+              <Button asChild variant="outline" className="flex-shrink-0 border-amber-300">
+                <Link to={profileReturn}>Spielerprofil verknüpfen</Link>
+              </Button>
+            </div>
           )}
           {/* Tab: Startplan (Regular Tournament) */}
           {activeTab === 'Startplan' && !isFinalTournament && (
