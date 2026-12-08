@@ -191,6 +191,13 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
   const [editingEinzelPlayer, setEditingEinzelPlayer] = useState(null);
   const [einzelDialog, setEinzelDialog] = useState(null);
   const [slotBooking, setSlotBooking] = useState(null); // { time, lane }
+  // eigenes Spielerprofil – wird beim Einzelstart als Erstes vorgeschlagen
+  const { data: myPlayer = null } = useQuery({
+    queryKey: ['my-profile', userEmail],
+    queryFn: () => base44.entities.Player.filter({ user_email: userEmail }),
+    select: (data) => data[0] || null,
+    enabled: !!userEmail,
+  });
   const [paying, setPaying] = useState(null);
   const isEinzelturnier = teamSize === 1;
   const isFutureSeries = tournament?.series_type === 'future';
@@ -1128,6 +1135,7 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
         players={players}
         getPlayerName={getPlayerName}
         excludeIds={new Set()}
+        suggestedPlayer={myPlayer}
         onSelect={(p) => {
           if (einzelDialog?.mode === 'cell') {
             assignMutation.mutate({

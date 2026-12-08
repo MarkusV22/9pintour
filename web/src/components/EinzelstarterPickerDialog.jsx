@@ -31,7 +31,7 @@ function calcAgeClass(birthDateStr) {
   return 'Ü-60';
 }
 
-export default function EinzelstarterPickerDialog({ open, onOpenChange, players, getPlayerName, excludeIds = new Set(), onSelect }) {
+export default function EinzelstarterPickerDialog({ open, onOpenChange, players, getPlayerName, excludeIds = new Set(), onSelect, suggestedPlayer = null }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [showCreate, setShowCreate] = useState(false);
@@ -147,9 +147,24 @@ export default function EinzelstarterPickerDialog({ open, onOpenChange, players,
 
             <div className="flex-1 overflow-y-auto -mx-1 px-1 space-y-1 min-h-[120px]">
               {!search.trim() ? (
+                suggestedPlayer && !excludeIds.has(suggestedPlayer.id) ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground px-1 pt-1">Vorschlag</p>
+                    <button
+                      type="button"
+                      onClick={() => handleSelect({ id: suggestedPlayer.id, first_name: suggestedPlayer.first_name || '', last_name: suggestedPlayer.last_name || '', name: getPlayerName(suggestedPlayer.id) || suggestedPlayer.name, category: suggestedPlayer.category || '', club: suggestedPlayer.club || '' })}
+                      className="w-full text-left px-3 py-3 rounded-xl border-2 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 transition-colors"
+                    >
+                      <div className="font-semibold text-sm text-emerald-900">{getPlayerName(suggestedPlayer.id) || suggestedPlayer.name} <span className="font-normal text-emerald-700">(du)</span></div>
+                      <div className="text-xs text-emerald-700">{[suggestedPlayer.category, suggestedPlayer.club].filter(Boolean).join(' · ')}</div>
+                    </button>
+                    <p className="text-center pt-3 text-xs text-muted-foreground">Oder tippe einen Namen ein, um einen anderen Spieler zu suchen</p>
+                  </div>
+                ) : (
                 <div className="text-center py-8 text-sm text-muted-foreground">
                   Tippe einen Namen ein, um Spieler zu suchen
                 </div>
+                )
               ) : candidates.length === 0 ? (
                 <div className="text-center py-6 text-sm text-muted-foreground">
                   Keine Spieler gefunden
