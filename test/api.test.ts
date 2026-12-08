@@ -170,3 +170,25 @@ describe("Mitveranstalter einladen", () => {
     expect((await req("/api/tournaments/t1/co-organizer-options", { cookie: neu })).status).toBe(200);
   });
 });
+
+describe("Freien Startplatz selbst buchen (offene Anmeldung)", () => {
+  const book = (cookie: string, body: Record<string, unknown>) =>
+    req("/api/entities/TournamentSchedule", { cookie, body: { tournament_id: "t1", start_time: "09:00", lane: 1, day: "Tag 1", venue: "0", ...body } });
+
+  it("Einzelstart und eigene Mannschaft erlaubt, fremde Mannschaft/belegter Platz/Einladungsturnier nicht", async () => {
+    env.DB.raw.prepare("UPDATE tournaments SET registration_type = 'offen' WHERE id='t1'").run();
+    const me = await login("spieler@x.at");
+    const meId = (env.DB.raw.prepare("SELECT id FROM users WHERE email='spieler@x.at'").get() as { id: string }).id;
+    insert("teams", { id: "T9", tournament_id: "t1", name: "Meins", category: "Herren", created_by: meId, created_at: NOW, updated_at: NOW });
+
+    expect((await book(me, { player_id: "p1", is_placeholder: true })).status).toBe(201);
+    expect((env.DB.raw.prepare("SELECT is_placeholder FROM schedules WHERE player_id='p1' AND lane=1").get() as { is_placeholder: number }).is_placeholder).toBe(0);
+    expect((await book(me, { player_id: "p2" })).status).toBe(403); // Platz belegt
+    expect((await book(me, { lane: 2, team_id: "T1" })).status).toBe(403); // fremde Mannschaft
+    expect((await book(me, { lane: 2, team_id: "T9" })).status).toBe(201);
+    expect((await book(me, { lane: 3 })).status).toBe(403); // weder Spieler noch Mannschaft
+
+    env.DB.raw.prepare("UPDATE tournaments SET registration_type = 'einladung' WHERE id='t1'").run();
+    expect((await book(me, { lane: 4, player_id: "p3" })).status).toBe(403);
+  });
+});

@@ -91,6 +91,25 @@ async function authorize(c: Ctx, entity: string, op: Op, before: Row | null, dat
       const t = await tournamentOf(c, tId);
       if (!u || !t || t.registration_type !== "offen" || t.status === "abgeschlossen") deny();
       if (entity === "Team" && op === "create") break;
+      if (entity === "TournamentSchedule" && op === "create") {
+        // Freien Startplatz selbst buchen: Einzelstart (beliebiger Spieler) oder eigene Mannschaft
+        data.is_placeholder = false;
+        data.placeholder_label = "";
+        const db = c.env.DB;
+        const teamId = String(data.team_id ?? "");
+        const playerId = String(data.player_id ?? "");
+        if (teamId) {
+          const team = await db.prepare("SELECT created_by FROM teams WHERE id = ? AND tournament_id = ?").bind(teamId, String(tId)).first<{ created_by: string | null }>();
+          if (!team || (team.created_by !== u!.id && team.created_by !== (u as { base44_id?: string }).base44_id)) deny("Du kannst nur deine eigenen Mannschaften einplanen.");
+        } else if (!playerId || !(await db.prepare("SELECT 1 FROM players WHERE id = ?").bind(playerId).first())) {
+          deny("Bitte einen Spieler auswählen.");
+        }
+        const taken = await db.prepare(
+          "SELECT 1 FROM schedules WHERE tournament_id = ? AND COALESCE(NULLIF(day, ''), 'Tag 1') = ? AND start_time = ? AND lane = ? AND COALESCE(NULLIF(venue, ''), '0') = ?",
+        ).bind(String(tId), String(data.day || "Tag 1"), String(data.start_time ?? ""), Number(data.lane), String(data.venue || "0")).first();
+        if (taken) deny("Dieser Startplatz ist bereits vergeben.");
+        break;
+      }
       if (entity === "TournamentSchedule" && op === "update" && before && !before.player_id && !before.team_id) {
         const allowed = ["team_id", "player_id", "is_placeholder", "placeholder_label"];
         for (const k of Object.keys(data)) if (!allowed.includes(k)) delete data[k];

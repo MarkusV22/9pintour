@@ -822,7 +822,7 @@ export default function TournamentDetail() {
           {/* Tab: Startplan (Regular Tournament) */}
           {activeTab === 'Startplan' && !isFinalTournament && (
             <div className="bg-card rounded-2xl border border-border p-6 overflow-x-auto">
-              <SchedulePlanner tournamentId={id} tournament={tournament} teams={teams} slotDuration={tournament?.slot_duration || 60} teamSize={tournament?.team_size || 4} laneCount={tournament?.lane_count || 4} onDaysChange={setDayConfigs} isOwner={canEdit} userTeamIds={canEdit ? [] : userTeamIds} canScheduleOwnTeams={canScheduleOwn} onEditTeam={(team) => { setEditingTeam(team); setShowTeamDialog(true); }} globalPaymentEnabled={globalPaymentEnabled} userId={user?.id} userEmail={user?.email} tourFeeCents={tourFeeCents} canSeePhone={isOwner} initialDay={initialDay} />
+              <SchedulePlanner tournamentId={id} tournament={tournament} teams={teams} slotDuration={tournament?.slot_duration || 60} teamSize={tournament?.team_size || 4} laneCount={tournament?.lane_count || 4} onDaysChange={setDayConfigs} isOwner={canEdit} userTeamIds={canEdit ? [] : userTeamIds} canScheduleOwnTeams={canScheduleOwn} onEditTeam={(team) => { setEditingTeam(team); setShowTeamDialog(true); }} globalPaymentEnabled={globalPaymentEnabled} userId={user?.id} userEmail={user?.email} tourFeeCents={tourFeeCents} canSeePhone={isOwner} initialDay={initialDay} onLoginToBook={registrationOpen && !isAuthenticated ? () => { window.location.href = `/login?redirect=${encodeURIComponent(profileReturn)}`; } : null} />
             </div>
           )}
 

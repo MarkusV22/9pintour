@@ -74,11 +74,16 @@ function PlayerPicker({ candidates, scheduledKeys, currentKey, onSelect, onClose
           </button>
         )}
       </div>
+      {onCreateTeam &&
+      <button onClick={onCreateTeam} className="w-full mt-2 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-dashed border-primary/40 bg-primary/5 text-primary hover:bg-primary/10">
+          ＋ Neue Mannschaft anlegen
+        </button>
+      }
     </div>);
 
 }
 
-function TeamPicker({ teams, scheduledTeamIds, onSelect, onClose }) {
+function TeamPicker({ teams, scheduledTeamIds, onSelect, onClose, onCreateTeam }) {
   const ref = useRef(null);
   const [search, setSearch] = useState('');
 
@@ -97,7 +102,7 @@ function TeamPicker({ teams, scheduledTeamIds, onSelect, onClose }) {
       <Input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Team suchen..." className="h-7 text-xs mb-2" />
       <div className="max-h-48 overflow-y-auto space-y-0.5">
         {available.length === 0 ?
-        <p className="text-xs text-muted-foreground px-2 py-1">Keine Teams verfügbar</p> :
+        <p className="text-xs text-muted-foreground px-2 py-1">{onCreateTeam ? 'Noch keine eigene Mannschaft' : 'Keine Teams verfügbar'}</p> :
         available.map((t) =>
         <button key={t.id} onClick={() => onSelect(t)}
         className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-muted/60 transition-colors ${categoryColor(t.category)}`}>
@@ -110,6 +115,25 @@ function TeamPicker({ teams, scheduledTeamIds, onSelect, onClose }) {
 
 }
 
+// Freier Startplatz angeklickt: Einzelstart oder Mannschaft wählen
+function SlotChoicePicker({ onEinzel, onTeam, onClose }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const handler = (e) => {if (ref.current && !ref.current.contains(e.target)) onClose();};
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [onClose]);
+  return (
+    <div ref={ref} className="absolute z-50 top-full left-0 mt-1 w-44 bg-card border border-border rounded-xl shadow-lg p-1.5 space-y-1">
+      <button onClick={onEinzel} className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold hover:bg-emerald-50 text-emerald-700">
+        👤 Einzelstart
+      </button>
+      <button onClick={onTeam} className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold hover:bg-primary/10 text-primary">
+        👥 Mannschaft
+      </button>
+    </div>);
+}
+
 const DEFAULT_DAYS = [{ name: 'Tag 1', date: null, startHour: 8, startMinute: 0, endHour: 18, endMinute: 0 }];
 
 function parseDayConfigs(str) {
@@ -120,7 +144,7 @@ function parseDayConfigs(str) {
   return null;
 }
 
-export default function SchedulePlanner({ tournamentId, tournament, teams, slotDuration = 60, teamSize = 4, onDaysChange, isOwner = false, userTeamIds = [], canScheduleOwnTeams = false, onEditTeam, globalPaymentEnabled = true, userId, userEmail, tourFeeCents = 0, canSeePhone = false, initialDay = null }) {
+export default function SchedulePlanner({ tournamentId, tournament, teams, slotDuration = 60, teamSize = 4, onDaysChange, isOwner = false, userTeamIds = [], canScheduleOwnTeams = false, onEditTeam, globalPaymentEnabled = true, userId, userEmail, tourFeeCents = 0, canSeePhone = false, initialDay = null, onLoginToBook = null }) {
   const queryClient = useQueryClient();
   const { playerMap, players, getPlayerName } = usePlayerMap();
   const userPlayerIds = useMemo(() => {
@@ -137,6 +161,7 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
   const [paymentCell, setPaymentCell] = useState(null);
   const [editingEinzelPlayer, setEditingEinzelPlayer] = useState(null);
   const [einzelDialog, setEinzelDialog] = useState(null);
+  const [choiceCell, setChoiceCell] = useState(null);
   const [paying, setPaying] = useState(null);
   const isEinzelturnier = teamSize === 1;
   const isFutureSeries = tournament?.series_type === 'future';
@@ -633,7 +658,9 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
                   const isPast = isSlotInPast(time) && !(isOwner && editPast);
                   const isLocked = !isOwner && isSlotBookingLocked(time);
                   const canDropHere = !isPast && !isLocked && (canEdit || !assignment && (draggingOwnPlayer || selectedIsOwnTeam || canActOnOwnTeam));
-                  const canSchedule = !isPast && !isLocked && (isOwner || canActOnOwnTeam);
+                  // Freie Plätze: Veranstalter und (bei offener Anmeldung) jeder angemeldete Nutzer – Einzelstart oder eigene Mannschaft
+                  const canSchedule = !isPast && !isLocked && (isOwner || canScheduleOwnTeams);
+                  const isChoiceOpen = choiceCell === cellKey;
 
                   const isPlaceholder = assignment?.is_placeholder;
                   const hasTeam = assignment && !isPlaceholder && assignment.team_id;
@@ -846,13 +873,22 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
                             setPickerCell(null);
                             setPaymentCell(null);
                           } else {
-                            setTeamPickerCell(isTeamPickerOpen ? null : cellKey);
+                            setChoiceCell(isChoiceOpen ? null : cellKey);
+                            setTeamPickerCell(null);
                             setPickerCell(null);
                             setPaymentCell(null);
                           }
                         }}>
 
-                             {isDropTarget ? '✓ Hier platzieren' : isEinzelturnier ? '+ Spieler' : '+ Team'}
+                             {isDropTarget ? '✓ Hier platzieren' : isEinzelturnier ? '+ Spieler' : '+ Startplatz'}
+                           </div> :
+                      !isPast && !isLocked && !assignment && onLoginToBook ?
+                      <div
+                        className="h-14 rounded-xl border border-dashed border-border/60 bg-muted/10 hover:bg-primary/5 hover:border-primary/40 flex items-center justify-center text-xs text-muted-foreground cursor-pointer"
+                        style={{ width: '160px' }}
+                        title="Startplätze können nur mit einem Konto vergeben werden"
+                        onClick={onLoginToBook}>
+                             🔒 Anmelden zum Buchen
                            </div> :
                       isLocked ?
                       <div className="h-14 rounded-xl border border-dashed border-amber-200 bg-amber-50/40 flex items-center justify-center text-amber-500 text-xs px-2 text-center" style={{ width: '160px' }}>
@@ -873,6 +909,12 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
                         onClose={() => setPickerCell(null)} />
 
                       }
+                        {isChoiceOpen &&
+                      <SlotChoicePicker
+                        onEinzel={() => { setChoiceCell(null); setEinzelDialog({ mode: 'cell', time, lane }); }}
+                        onTeam={() => { setChoiceCell(null); setTeamPickerCell(cellKey); }}
+                        onClose={() => setChoiceCell(null)} />
+                      }
                         {isTeamPickerOpen &&
                       <TeamPicker
                         teams={(canEdit ? teams : teams.filter((t) => userTeamIds.includes(t.id))).filter((t) => {
@@ -884,6 +926,7 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
                           assignMutation.mutate({ teamId: t.id, playerId: '', startTime: time, lane, day: activeDay, isPlaceholder: false, venue: activeVenue });
                           setTeamPickerCell(null);
                         }}
+                        onCreateTeam={onEditTeam ? () => { setTeamPickerCell(null); onEditTeam(null); } : undefined}
                         onClose={() => setTeamPickerCell(null)} />
 
                       }
