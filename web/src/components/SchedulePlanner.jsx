@@ -7,6 +7,7 @@ import { usePlayerMap } from '@/lib/usePlayerMap';
 import PlayerIdInfo from '@/components/PlayerIdInfo';
 import PlayerEditDialog from '@/components/PlayerEditDialog';
 import EinzelstarterPickerDialog from '@/components/EinzelstarterPickerDialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { getVenues, venueKeyOf } from '@/lib/venues';
 
 const getLanes = (laneCount) => Array.from({ length: laneCount }, (_, i) => i + 1);
@@ -115,23 +116,51 @@ function TeamPicker({ teams, scheduledTeamIds, onSelect, onClose, onCreateTeam }
 
 }
 
-// Freier Startplatz angeklickt: Einzelstart oder Mannschaft wählen
-function SlotChoicePicker({ onEinzel, onTeam, onClose }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const handler = (e) => {if (ref.current && !ref.current.contains(e.target)) onClose();};
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [onClose]);
+// Freier Startplatz angeklickt: erst Einzelstart/Mannschaft wählen, dann Mannschaft aussuchen oder neu anlegen.
+// Als Dialog (nicht als Popover), weil der Startplan-Container scrollt und Popovers sonst abgeschnitten werden.
+function SlotBookingDialog({ slot, teams, onEinzel, onTeam, onCreateTeam, onClose }) {
+  const [step, setStep] = useState('choice');
+  const [search, setSearch] = useState('');
+  const available = teams.filter((t) => t.name.toLowerCase().includes(search.toLowerCase()));
   return (
-    <div ref={ref} className="absolute z-50 top-full left-0 mt-1 w-44 bg-card border border-border rounded-xl shadow-lg p-1.5 space-y-1">
-      <button onClick={onEinzel} className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold hover:bg-emerald-50 text-emerald-700">
-        👤 Einzelstart
-      </button>
-      <button onClick={onTeam} className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold hover:bg-primary/10 text-primary">
-        👥 Mannschaft
-      </button>
-    </div>);
+    <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Startplatz {slot.time} · Bahn {slot.lane}</DialogTitle>
+        </DialogHeader>
+        {step === 'choice' ? (
+          <div className="grid grid-cols-2 gap-3">
+            <button onClick={onEinzel} className="rounded-xl border-2 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-5 text-sm font-semibold">
+              👤<br />Einzelstart
+            </button>
+            <button onClick={() => setStep('team')} className="rounded-xl border-2 border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary px-3 py-5 text-sm font-semibold">
+              👥<br />Mannschaft
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <Input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Mannschaft suchen..." className="h-9 text-sm" />
+            <div className="max-h-64 overflow-y-auto space-y-1">
+              {available.length === 0 ?
+              <p className="text-xs text-muted-foreground px-1 py-2">{teams.length === 0 ? 'Noch keine Mannschaft vorhanden, die eingeplant werden kann.' : 'Keine Mannschaft gefunden.'}</p> :
+              available.map((t) =>
+              <button key={t.id} onClick={() => onTeam(t)}
+              className={`w-full text-left px-3 py-2 rounded-lg text-sm hover:opacity-80 transition-opacity ${categoryColor(t.category)}`}>
+                  <div className="font-semibold">{t.name}</div>
+                  <div className="text-xs opacity-60">{t.category}</div>
+                </button>
+              )}
+            </div>
+            {onCreateTeam &&
+            <button onClick={onCreateTeam} className="w-full text-sm font-semibold px-3 py-2.5 rounded-lg border border-dashed border-primary/50 bg-primary/5 text-primary hover:bg-primary/10">
+                ＋ Neue Mannschaft anlegen
+              </button>
+            }
+            <button onClick={() => setStep('choice')} className="text-xs text-muted-foreground hover:text-foreground">← zurück</button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>);
 }
 
 const DEFAULT_DAYS = [{ name: 'Tag 1', date: null, startHour: 8, startMinute: 0, endHour: 18, endMinute: 0 }];
@@ -161,7 +190,7 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
   const [paymentCell, setPaymentCell] = useState(null);
   const [editingEinzelPlayer, setEditingEinzelPlayer] = useState(null);
   const [einzelDialog, setEinzelDialog] = useState(null);
-  const [choiceCell, setChoiceCell] = useState(null);
+  const [slotBooking, setSlotBooking] = useState(null); // { time, lane }
   const [paying, setPaying] = useState(null);
   const isEinzelturnier = teamSize === 1;
   const isFutureSeries = tournament?.series_type === 'future';
@@ -660,7 +689,6 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
                   const canDropHere = !isPast && !isLocked && (canEdit || !assignment && (draggingOwnPlayer || selectedIsOwnTeam || canActOnOwnTeam));
                   // Freie Plätze: Veranstalter und (bei offener Anmeldung) jeder angemeldete Nutzer – Einzelstart oder eigene Mannschaft
                   const canSchedule = !isPast && !isLocked && (isOwner || canScheduleOwnTeams);
-                  const isChoiceOpen = choiceCell === cellKey;
 
                   const isPlaceholder = assignment?.is_placeholder;
                   const hasTeam = assignment && !isPlaceholder && assignment.team_id;
@@ -873,7 +901,7 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
                             setPickerCell(null);
                             setPaymentCell(null);
                           } else {
-                            setChoiceCell(isChoiceOpen ? null : cellKey);
+                            setSlotBooking({ time, lane });
                             setTeamPickerCell(null);
                             setPickerCell(null);
                             setPaymentCell(null);
@@ -908,12 +936,6 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
                         }}
                         onClose={() => setPickerCell(null)} />
 
-                      }
-                        {isChoiceOpen &&
-                      <SlotChoicePicker
-                        onEinzel={() => { setChoiceCell(null); setEinzelDialog({ mode: 'cell', time, lane }); }}
-                        onTeam={() => { setChoiceCell(null); setTeamPickerCell(cellKey); }}
-                        onClose={() => setChoiceCell(null)} />
                       }
                         {isTeamPickerOpen &&
                       <TeamPicker
@@ -1078,6 +1100,27 @@ export default function SchedulePlanner({ tournamentId, tournament, teams, slotD
           player={editingEinzelPlayer}
         />
       )}
+
+      {slotBooking &&
+      <SlotBookingDialog
+        slot={slotBooking}
+        teams={(isOwner ? teams : teams.filter((t) => userTeamIds.includes(t.id))).filter((t) =>
+          !scheduledTeamIds.has(t.id) && schedules.filter((s) => !s.is_placeholder && s.team_id === t.id).length < teamSize
+        )}
+        onEinzel={() => { setEinzelDialog({ mode: 'cell', time: slotBooking.time, lane: slotBooking.lane }); setSlotBooking(null); }}
+        onTeam={(t) => {
+          assignMutation.mutate({ teamId: t.id, playerId: '', startTime: slotBooking.time, lane: slotBooking.lane, day: activeDay, isPlaceholder: false, venue: activeVenue });
+          setSlotBooking(null);
+        }}
+        onCreateTeam={onEditTeam ? () => {
+          const { time, lane } = slotBooking;
+          const day = activeDay, venue = activeVenue;
+          setSlotBooking(null);
+          // neue Mannschaft nach dem Anlegen gleich auf diesen Platz setzen
+          onEditTeam(null, (t) => assignMutation.mutate({ teamId: t.id, playerId: '', startTime: time, lane, day, isPlaceholder: false, venue }));
+        } : undefined}
+        onClose={() => setSlotBooking(null)} />
+      }
 
       <EinzelstarterPickerDialog
         open={!!einzelDialog}

@@ -40,6 +40,7 @@ export default function TournamentDetail() {
   const queryClient = useQueryClient();
   const [showTeamDialog, setShowTeamDialog] = useState(false);
   const [editingTeam, setEditingTeam] = useState(null);
+  const [afterTeamCreate, setAfterTeamCreate] = useState(null); // Callback: neue Mannschaft gleich einplanen
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [finishSaved, setFinishSaved] = useState(false);
   const [activeTab, setActiveTab] = useState('Startplan');
@@ -87,8 +88,10 @@ export default function TournamentDetail() {
 
   const addTeamMutation = useMutation({
     mutationFn: (data) => base44.entities.Team.create({ ...data, tournament_id: id }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['teams', id] });
+      if (afterTeamCreate && created?.id) afterTeamCreate(created);
+      setAfterTeamCreate(null);
       setShowTeamDialog(false);
     },
   });
@@ -822,7 +825,7 @@ export default function TournamentDetail() {
           {/* Tab: Startplan (Regular Tournament) */}
           {activeTab === 'Startplan' && !isFinalTournament && (
             <div className="bg-card rounded-2xl border border-border p-6 overflow-x-auto">
-              <SchedulePlanner tournamentId={id} tournament={tournament} teams={teams} slotDuration={tournament?.slot_duration || 60} teamSize={tournament?.team_size || 4} laneCount={tournament?.lane_count || 4} onDaysChange={setDayConfigs} isOwner={canEdit} userTeamIds={canEdit ? [] : userTeamIds} canScheduleOwnTeams={canScheduleOwn} onEditTeam={(team) => { setEditingTeam(team); setShowTeamDialog(true); }} globalPaymentEnabled={globalPaymentEnabled} userId={user?.id} userEmail={user?.email} tourFeeCents={tourFeeCents} canSeePhone={isOwner} initialDay={initialDay} onLoginToBook={registrationOpen && !isAuthenticated ? () => { window.location.href = `/login?redirect=${encodeURIComponent(profileReturn)}`; } : null} />
+              <SchedulePlanner tournamentId={id} tournament={tournament} teams={teams} slotDuration={tournament?.slot_duration || 60} teamSize={tournament?.team_size || 4} laneCount={tournament?.lane_count || 4} onDaysChange={setDayConfigs} isOwner={canEdit} userTeamIds={canEdit ? [] : userTeamIds} canScheduleOwnTeams={canScheduleOwn} onEditTeam={(team, onCreated) => { setEditingTeam(team); setAfterTeamCreate(() => onCreated || null); setShowTeamDialog(true); }} globalPaymentEnabled={globalPaymentEnabled} userId={user?.id} userEmail={user?.email} tourFeeCents={tourFeeCents} canSeePhone={isOwner} initialDay={initialDay} onLoginToBook={registrationOpen && !isAuthenticated ? () => { window.location.href = `/login?redirect=${encodeURIComponent(profileReturn)}`; } : null} />
             </div>
           )}
 
@@ -875,7 +878,7 @@ export default function TournamentDetail() {
       />
       <TeamFormDialog
         open={showTeamDialog}
-        onOpenChange={(v) => { setShowTeamDialog(v); if (!v) setEditingTeam(null); }}
+        onOpenChange={(v) => { setShowTeamDialog(v); if (!v) { setEditingTeam(null); setAfterTeamCreate(null); } }}
         initialData={editingTeam}
         existingTeams={teams}
         teamSize={tournament?.team_size || 4}
